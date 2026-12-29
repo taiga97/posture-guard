@@ -547,9 +547,9 @@ public struct CalibrationPreviewWindow: View {
                 GroupBox("アプリの表示・起動") {
                     VStack(alignment: .leading, spacing: 6) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Toggle("Dock と Command+Tab に表示", isOn: $model.settings.showInDock)
+                            Toggle("Dock に表示", isOn: $model.settings.showInDock)
                                 .toggleStyle(.checkbox)
-                            Text("オフにするとメニューバー常駐のみになります。macOSの仕様上、DockとCommand+Tabの表示は連動します。")
+                            Text("オフにするとメニューバー常駐のみになります（Command+Tab 表示も連動します）。")
                                 .font(.system(size: 10))
                                 .foregroundStyle(.secondary)
                         }

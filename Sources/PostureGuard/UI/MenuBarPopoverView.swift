@@ -400,7 +400,7 @@ public struct MenuBarPopoverView: View {
                 .font(.system(size: 11))
                 .controlSize(.small)
 
-            Toggle("Dock と Command+Tab に表示", isOn: $model.settings.showInDock)
+            Toggle("Dock に表示", isOn: $model.settings.showInDock)
                 .toggleStyle(.checkbox)
                 .font(.system(size: 11))
                 .controlSize(.small)

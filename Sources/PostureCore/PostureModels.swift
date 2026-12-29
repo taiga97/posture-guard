@@ -333,7 +333,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         selectedCameraID: String? = nil,
         alertPosition: AlertPosition = .topCenter,
         alertSize: AlertSizePreset = .standard,
-        alertStyle: AlertStyle = .subtle,
+        alertStyle: AlertStyle = .screenGlow,
         alertColor: AlertColorPreset = .red,
         alertSoundEnabled: Bool = false,
         quickPauseMinutes: Int = 10,
@@ -405,7 +405,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         self.selectedCameraID = try container.decodeIfPresent(String.self, forKey: .selectedCameraID)
         self.alertPosition = try container.decodeIfPresent(AlertPosition.self, forKey: .alertPosition) ?? .topCenter
         self.alertSize = try container.decodeIfPresent(AlertSizePreset.self, forKey: .alertSize) ?? .standard
-        self.alertStyle = try container.decodeIfPresent(AlertStyle.self, forKey: .alertStyle) ?? .subtle
+        self.alertStyle = try container.decodeIfPresent(AlertStyle.self, forKey: .alertStyle) ?? .screenGlow
         self.alertColor = try container.decodeIfPresent(AlertColorPreset.self, forKey: .alertColor) ?? .red
         self.alertSoundEnabled = try container.decodeIfPresent(Bool.self, forKey: .alertSoundEnabled) ?? false
         self.quickPauseMinutes = try container.decodeIfPresent(Int.self, forKey: .quickPauseMinutes) ?? 10

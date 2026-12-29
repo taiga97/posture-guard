@@ -70,7 +70,7 @@ final class SettingsTests: XCTestCase {
         // New alert fields fall back to defaults
         XCTAssertEqual(decoded.alertPosition, .topCenter)
         XCTAssertEqual(decoded.alertSize, .standard)
-        XCTAssertEqual(decoded.alertStyle, .subtle)
+        XCTAssertEqual(decoded.alertStyle, .screenGlow)
         XCTAssertEqual(decoded.alertColor, .red)
         XCTAssertFalse(decoded.alertSoundEnabled)
         XCTAssertEqual(decoded.quickPauseMinutes, 10)
