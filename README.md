@@ -18,7 +18,7 @@ Mac のカメラで作業中の姿勢を完全ローカルで分析し、**前�
   - 目の休憩リマインダー（20-20-20ルール、既定 20分、15〜45分で変更可）
 - **アラートのカスタマイズ & ワンクリック操作**
   - 目立たせ方（さりげない／くっきり強調／画面の縁も光らせる）、大きさ（4段階）、表示場所（4か所）、色（7色）、通知音（ON/OFF）
-  - アラート画面から **「姿勢を再登録」／「N分停止（既定 10分）」／「一時停止」** を 1 クリックで操作
+  - アラート画面から **「厳しく／緩く（±15%）」**（許容幅調整）・**「姿勢を再登録」**・**「N分停止（既定 10分）」**・**「一時停止」** を 1 クリックで操作
 - **完全ローカル・省電力設計**
   - Apple Vision で 1 秒に 3 回だけ解析し、フレームは即座に破棄します（外部送信・録画保存なし）
   - 離席・画面ロック・スリープ時は自動で停止します
@@ -31,7 +31,7 @@ Mac のカメラで作業中の姿勢を完全ローカルで分析し、**前�
 
 ## インストール
 
-1. [Releases](https://github.com/taiga97/posture-guard/releases) から最新の `PostureGuard-v0.1.0-arm64.dmg` をダウンロードします。
+1. [Releases](https://github.com/taiga97/posture-guard/releases) から最新の `PostureGuard-v0.1.1-arm64.dmg` をダウンロードします。
 2. DMG を開き、`PostureGuard.app` を **Applications（アプリケーション）** フォルダへドラッグします。
 3. 初回起動時は下記のセキュリティ解除手順を行ってください。
 
@@ -77,7 +77,7 @@ swift test
 ./scripts/build-app.sh
 open dist/PostureGuard.app
 
-# 配布用 DMG を作成（dist/PostureGuard-v0.1.0-arm64.dmg）
+# 配布用 DMG を作成（dist/PostureGuard-v0.1.1-arm64.dmg）
 ./scripts/create-dmg.sh
 ```
 
