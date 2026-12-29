@@ -105,13 +105,16 @@ private final class FirstMouseHostingView<Content: View>: NSHostingView<Content>
 }
 
 private enum AlertActionButtonKind {
+    case recalibrate
     case timedPause
     case indefinitePause
+    case cancelCalibration
 }
 
 public enum AlertBannerContent: Equatable, Sendable {
     case posture(issues: [PostureIssueKind], elapsed: TimeInterval)
     case wellness(reminder: WellnessReminder, remainingSeconds: TimeInterval)
+    case calibration(phase: CalibrationPhase)
 }
 
 private struct FloatingAlertPayload: Equatable {
@@ -204,10 +207,17 @@ private struct AlertSizeMetrics {
 
 private struct FloatingAlertView: View {
     let payload: FloatingAlertPayload
+    let onRecalibrate: () -> Void
     let onTimedPause: () -> Void
     let onIndefinitePause: () -> Void
+    let onCancelCalibration: () -> Void
     @State private var pulseExpanded = false
     @State private var hoveredButton: AlertActionButtonKind?
+
+    private var isCalibration: Bool {
+        if case .calibration = payload.content { return true }
+        return false
+    }
 
     private var symbolName: String {
         switch payload.content {
@@ -215,6 +225,12 @@ private struct FloatingAlertView: View {
             return (issues.first ?? .leaningForward).symbolName
         case .wellness(let reminder, _):
             return reminder.kind.symbolName
+        case .calibration(let phase):
+            switch phase {
+            case .countdown, .capturing, .idle: return "scope"
+            case .succeeded: return "checkmark.circle.fill"
+            case .failed: return "exclamationmark.triangle.fill"
+            }
         }
     }
 
@@ -230,6 +246,14 @@ private struct FloatingAlertView: View {
             case .eyeBreak:
                 rawTitle = reminder.kind.alertTitle
             }
+        case .calibration(let phase):
+            switch phase {
+            case .countdown: return "良い姿勢でキープしてください"
+            case .capturing: return "良い姿勢を登録中..."
+            case .succeeded: return "良い姿勢を再登録しました"
+            case .failed: return "再登録できませんでした"
+            case .idle: return ""
+            }
         }
         return payload.isTestPreview ? "テスト表示: \(rawTitle)" : rawTitle
     }
@@ -240,6 +264,14 @@ private struct FloatingAlertView: View {
             return (issues.first ?? .leaningForward).hint
         case .wellness(let reminder, _):
             return reminder.kind.hint
+        case .calibration(let phase):
+            switch phase {
+            case .countdown: return "画面の角度・座り方を整えて正面を見てください"
+            case .capturing: return "そのまま少しお待ちください"
+            case .succeeded: return "新しい基準で監視を再開します"
+            case .failed(let message): return message
+            case .idle: return ""
+            }
         }
     }
 
@@ -263,6 +295,14 @@ private struct FloatingAlertView: View {
             case .eyeBreak:
                 return "あと \(max(1, Int(ceil(remaining))))秒"
             }
+        case .calibration(let phase):
+            switch phase {
+            case .countdown(let remaining): return "あと \(remaining)秒"
+            case .capturing(let collected, let target): return "\(collected)/\(target)"
+            case .succeeded: return "完了"
+            case .failed: return "エラー"
+            case .idle: return ""
+            }
         }
     }
 
@@ -271,7 +311,7 @@ private struct FloatingAlertView: View {
     }
 
     private var isVivid: Bool {
-        payload.options.style == .vivid || payload.options.style == .screenGlow
+        !isCalibration && (payload.options.style == .vivid || payload.options.style == .screenGlow)
     }
 
     private var colorPreset: AlertColorPreset {
@@ -279,7 +319,14 @@ private struct FloatingAlertView: View {
     }
 
     private var accentColor: Color {
-        colorPreset.accentColor
+        if case .calibration(let phase) = payload.content {
+            switch phase {
+            case .succeeded: return .green
+            case .failed: return .orange
+            case .countdown, .capturing, .idle: return .accentColor
+            }
+        }
+        return colorPreset.accentColor
     }
 
     var body: some View {
@@ -326,21 +373,7 @@ private struct FloatingAlertView: View {
                     )
             }
 
-            HStack(spacing: 8) {
-                Spacer()
-                actionButton(
-                    kind: .timedPause,
-                    title: "\(payload.options.quickPauseMinutes)分停止",
-                    systemImage: "clock",
-                    action: onTimedPause
-                )
-                actionButton(
-                    kind: .indefinitePause,
-                    title: "一時停止",
-                    systemImage: "pause.fill",
-                    action: onIndefinitePause
-                )
-            }
+            actionRow
         }
         .padding(.horizontal, metrics.padH)
         .padding(.vertical, metrics.padV)
@@ -360,6 +393,62 @@ private struct FloatingAlertView: View {
         }
         .onChange(of: payload.options.style) { _, _ in
             updatePulseAnimation()
+        }
+        .onChange(of: isCalibration) { _, _ in
+            updatePulseAnimation()
+        }
+    }
+
+    @ViewBuilder
+    private var actionRow: some View {
+        switch payload.content {
+        case .calibration(let phase):
+            switch phase {
+            case .countdown, .capturing:
+                HStack(spacing: 8) {
+                    Spacer()
+                    actionButton(
+                        kind: .cancelCalibration,
+                        title: "中止",
+                        systemImage: "xmark",
+                        action: onCancelCalibration
+                    )
+                }
+            case .failed:
+                HStack(spacing: 8) {
+                    Spacer()
+                    actionButton(
+                        kind: .cancelCalibration,
+                        title: "閉じる",
+                        systemImage: "xmark",
+                        action: onCancelCalibration
+                    )
+                }
+            case .succeeded, .idle:
+                EmptyView()
+            }
+        case .posture, .wellness:
+            HStack(spacing: 6) {
+                Spacer()
+                actionButton(
+                    kind: .recalibrate,
+                    title: "姿勢を再登録",
+                    systemImage: "scope",
+                    action: onRecalibrate
+                )
+                actionButton(
+                    kind: .timedPause,
+                    title: "\(payload.options.quickPauseMinutes)分停止",
+                    systemImage: "clock",
+                    action: onTimedPause
+                )
+                actionButton(
+                    kind: .indefinitePause,
+                    title: "一時停止",
+                    systemImage: "pause.fill",
+                    action: onIndefinitePause
+                )
+            }
         }
     }
 
@@ -382,8 +471,9 @@ private struct FloatingAlertView: View {
             Label(title, systemImage: systemImage)
                 .font(.system(size: fontSize, weight: .semibold).monospacedDigit())
                 .foregroundStyle(foreground)
-                .padding(.horizontal, metrics.badgePadH + 3)
+                .padding(.horizontal, metrics.badgePadH + 2)
                 .padding(.vertical, metrics.badgePadV + 1)
+                .fixedSize(horizontal: true, vertical: false)
                 .background(
                     Capsule()
                         .fill(isHovered ? hoverBackground : baseBackground)
@@ -510,8 +600,10 @@ private struct ScreenEdgeGlowView: View {
 /// フォーカスを奪わずクリック操作できるフローティングHUDとクリック透過の縁グローを表示するコントローラ
 @MainActor
 public final class FloatingAlertWindowController {
+    public var onRecalibrate: (() -> Void)?
     public var onTimedPause: (() -> Void)?
     public var onIndefinitePause: (() -> Void)?
+    public var onCancelCalibration: (() -> Void)?
 
     private var panel: NonActivatingPanel?
     private var hostingView: FirstMouseHostingView<FloatingAlertView>?
@@ -554,8 +646,10 @@ public final class FloatingAlertWindowController {
 
         let view = FloatingAlertView(
             payload: payload,
+            onRecalibrate: { [weak self] in self?.onRecalibrate?() },
             onTimedPause: { [weak self] in self?.onTimedPause?() },
-            onIndefinitePause: { [weak self] in self?.onIndefinitePause?() }
+            onIndefinitePause: { [weak self] in self?.onIndefinitePause?() },
+            onCancelCalibration: { [weak self] in self?.onCancelCalibration?() }
         )
         if let hostingView {
             hostingView.rootView = view
@@ -567,7 +661,14 @@ public final class FloatingAlertWindowController {
         let panel = ensurePanel()
         position(panel: panel, options: options)
 
-        if options.style == .screenGlow {
+        let isCalibrationContent: Bool
+        if case .calibration = content {
+            isCalibrationContent = true
+        } else {
+            isCalibrationContent = false
+        }
+
+        if !isCalibrationContent && options.style == .screenGlow {
             showEdgeGlow(color: options.color)
         } else {
             hideEdgeGlowImmediately()

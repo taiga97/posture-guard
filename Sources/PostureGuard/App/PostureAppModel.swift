@@ -66,8 +66,10 @@ public final class PostureAppModel: ObservableObject {
     private var calibrationRecorder = CalibrationRecorder(minSamples: 4)
     private let targetCalibrationSamples = 5
     private var isCapturingCalibration = false
+    private var showCalibrationInHUD = false
     private var calibrationTask: Task<Void, Never>?
     private var captureTimeoutTask: Task<Void, Never>?
+    private var calibrationFailureDismissTask: Task<Void, Never>?
     private var testAlertTask: Task<Void, Never>?
     private var pauseTimer: Timer?
     private var pauseUntilDate: Date?
@@ -187,6 +189,13 @@ public final class PostureAppModel: ObservableObject {
         if baseline == nil {
             status = .uncalibrated
         }
+        self.alertController.onRecalibrate = { [weak self] in
+            guard let self else { return }
+            self.testAlertTask?.cancel()
+            self.isTestAlertActive = false
+            self.showCalibrationInHUD = true
+            self.startCalibration()
+        }
         self.alertController.onTimedPause = { [weak self] in
             guard let self else { return }
             self.testAlertTask?.cancel()
@@ -198,6 +207,9 @@ public final class PostureAppModel: ObservableObject {
             self.testAlertTask?.cancel()
             self.isTestAlertActive = false
             self.pause(minutes: nil)
+        }
+        self.alertController.onCancelCalibration = { [weak self] in
+            self?.cancelCalibration()
         }
         syncMenuBarIcon()
     }
@@ -308,8 +320,12 @@ public final class PostureAppModel: ObservableObject {
     public func startCalibration() {
         calibrationTask?.cancel()
         captureTimeoutTask?.cancel()
+        calibrationFailureDismissTask?.cancel()
         isCapturingCalibration = false
         calibrationRecorder.reset()
+        if !isPreviewWindowVisible {
+            showCalibrationInHUD = true
+        }
 
         if cameraAuthStatus == .notDetermined {
             Task {
@@ -323,6 +339,8 @@ public final class PostureAppModel: ObservableObject {
 
         guard cameraAuthStatus == .authorized else {
             calibrationPhase = .failed(message: "カメラへのアクセスが許可されていません。システム設定から許可してください。")
+            scheduleCalibrationFailureAutoDismissIfNeeded()
+            syncAlertOverlay()
             return
         }
 
@@ -336,6 +354,7 @@ public final class PostureAppModel: ObservableObject {
                 guard let self, !Task.isCancelled else { return }
                 self.calibrationPhase = .countdown(secondsRemaining: remaining)
                 self.updateCaptureState()
+                self.syncAlertOverlay()
                 try? await Task.sleep(for: .seconds(1))
             }
             guard let self, !Task.isCancelled else { return }
@@ -344,6 +363,7 @@ public final class PostureAppModel: ObservableObject {
             self.isCapturingCalibration = true
             self.calibrationPhase = .capturing(collected: 0, target: self.targetCalibrationSamples)
             self.updateCaptureState()
+            self.syncAlertOverlay()
 
             self.captureTimeoutTask = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(2.8))
@@ -356,10 +376,13 @@ public final class PostureAppModel: ObservableObject {
     public func cancelCalibration() {
         calibrationTask?.cancel()
         captureTimeoutTask?.cancel()
+        calibrationFailureDismissTask?.cancel()
         isCapturingCalibration = false
+        showCalibrationInHUD = false
         calibrationRecorder.reset()
         calibrationPhase = .idle
         updateCaptureState()
+        syncAlertOverlay()
     }
 
     private var alertOptions: AlertPresentationOptions {
@@ -460,6 +483,7 @@ public final class PostureAppModel: ObservableObject {
             calibrationRecorder.add(observation)
             let count = calibrationRecorder.sampleCount
             calibrationPhase = .capturing(collected: count, target: targetCalibrationSamples)
+            syncAlertOverlay()
             if count >= targetCalibrationSamples {
                 finalizeCalibration()
             }
@@ -523,6 +547,7 @@ public final class PostureAppModel: ObservableObject {
 
     private func finalizeCalibration() {
         captureTimeoutTask?.cancel()
+        calibrationFailureDismissTask?.cancel()
         isCapturingCalibration = false
 
         do {
@@ -543,13 +568,31 @@ public final class PostureAppModel: ObservableObject {
                 guard let self else { return }
                 if case .succeeded = self.calibrationPhase {
                     self.calibrationPhase = .idle
+                    self.showCalibrationInHUD = false
+                    self.syncAlertOverlay()
                 }
             }
         } catch {
             calibrationPhase = .failed(
                 message: "顔が十分に検出できませんでした。明るい場所で正面を向き、もう一度お試しください。"
             )
+            scheduleCalibrationFailureAutoDismissIfNeeded()
+            syncAlertOverlay()
             updateCaptureState()
+        }
+    }
+
+    private func scheduleCalibrationFailureAutoDismissIfNeeded() {
+        guard showCalibrationInHUD else { return }
+        calibrationFailureDismissTask?.cancel()
+        calibrationFailureDismissTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4.0))
+            guard let self, !Task.isCancelled else { return }
+            if case .failed = self.calibrationPhase {
+                self.calibrationPhase = .idle
+                self.showCalibrationInHUD = false
+                self.syncAlertOverlay()
+            }
         }
     }
 
@@ -584,6 +627,14 @@ public final class PostureAppModel: ObservableObject {
     }
 
     private func syncAlertOverlay() {
+        if showCalibrationInHUD && calibrationPhase != .idle {
+            alertController.show(
+                content: .calibration(phase: calibrationPhase),
+                options: alertOptions,
+                isTestPreview: false
+            )
+            return
+        }
         if isTestAlertActive {
             return
         }
