@@ -40,6 +40,11 @@ public final class PostureAppModel: ObservableObject {
             if settings.selectedCameraID != oldValue.selectedCameraID {
                 captureService.selectCamera(id: settings.selectedCameraID)
             }
+            if settings.alertPosition != oldValue.alertPosition
+                || settings.alertSize != oldValue.alertSize
+                || settings.alertStyle != oldValue.alertStyle {
+                refreshVisibleAlert()
+            }
         }
     }
     @Published public private(set) var stats: DailyPostureStats
@@ -332,10 +337,24 @@ public final class PostureAppModel: ObservableObject {
         updateCaptureState()
     }
 
+    private var alertOptions: AlertPresentationOptions {
+        AlertPresentationOptions(
+            position: settings.alertPosition,
+            size: settings.alertSize,
+            style: settings.alertStyle
+        )
+    }
+
     public func triggerTestAlert() {
         testAlertTask?.cancel()
         isTestAlertActive = true
-        alertController.show(issues: [.leaningForward], elapsed: settings.clampedGraceSeconds, isTestPreview: true)
+        alertController.show(
+            issues: [.leaningForward],
+            elapsed: settings.clampedGraceSeconds,
+            options: alertOptions,
+            isTestPreview: true
+        )
+        playAlertSoundIfEnabled()
         testAlertTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3.5))
             guard let self, !Task.isCancelled else { return }
@@ -424,6 +443,9 @@ public final class PostureAppModel: ObservableObject {
             stats = statsStore.stats
         }
 
+        if result.didTriggerNewAlert {
+            playAlertSoundIfEnabled()
+        }
         syncAlertOverlay()
     }
 
@@ -470,12 +492,36 @@ public final class PostureAppModel: ObservableObject {
         }
     }
 
+    private func refreshVisibleAlert() {
+        if isTestAlertActive {
+            alertController.show(
+                issues: [.leaningForward],
+                elapsed: settings.clampedGraceSeconds,
+                options: alertOptions,
+                isTestPreview: true
+            )
+            return
+        }
+        syncAlertOverlay()
+    }
+
+    private func playAlertSoundIfEnabled() {
+        guard settings.alertSoundEnabled else { return }
+        let sound = NSSound(named: NSSound.Name("Pop")) ?? NSSound(named: NSSound.Name("Tink"))
+        sound?.play()
+    }
+
     private func syncAlertOverlay() {
         if isTestAlertActive {
             return
         }
         if !isPaused && !isSystemSuspended, case .alert(let issues, let elapsed) = status {
-            alertController.show(issues: issues, elapsed: elapsed, isTestPreview: false)
+            alertController.show(
+                issues: issues,
+                elapsed: elapsed,
+                options: alertOptions,
+                isTestPreview: false
+            )
         } else {
             alertController.hide()
         }

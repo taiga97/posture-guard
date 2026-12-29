@@ -159,6 +159,58 @@ public enum SensitivityPreset: String, Codable, CaseIterable, Identifiable, Send
     }
 }
 
+public enum AlertPosition: String, Codable, CaseIterable, Identifiable, Sendable {
+    case topCenter
+    case topRight
+    case center
+    case bottomCenter
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .topCenter: return "上部中央"
+        case .topRight: return "右上"
+        case .center: return "画面中央"
+        case .bottomCenter: return "下部中央"
+        }
+    }
+}
+
+public enum AlertSizePreset: String, Codable, CaseIterable, Identifiable, Sendable {
+    case compact
+    case standard
+    case large
+    case extraLarge
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .compact: return "小さめ"
+        case .standard: return "標準"
+        case .large: return "大きめ"
+        case .extraLarge: return "特大"
+        }
+    }
+}
+
+public enum AlertStyle: String, Codable, CaseIterable, Identifiable, Sendable {
+    case subtle
+    case vivid
+    case screenGlow
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .subtle: return "さりげない"
+        case .vivid: return "くっきり強調"
+        case .screenGlow: return "画面の縁も光らせる"
+        }
+    }
+}
+
 public struct PostureSettings: Codable, Equatable, Sendable {
     public var sensitivity: SensitivityPreset
     public var graceSeconds: Double
@@ -166,6 +218,10 @@ public struct PostureSettings: Codable, Equatable, Sendable {
     public var detectSlouching: Bool
     public var detectTilt: Bool
     public var selectedCameraID: String?
+    public var alertPosition: AlertPosition
+    public var alertSize: AlertSizePreset
+    public var alertStyle: AlertStyle
+    public var alertSoundEnabled: Bool
 
     public static let minGraceSeconds: Double = 2.0
     public static let maxGraceSeconds: Double = 15.0
@@ -180,7 +236,11 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         detectForwardLean: Bool = true,
         detectSlouching: Bool = true,
         detectTilt: Bool = true,
-        selectedCameraID: String? = nil
+        selectedCameraID: String? = nil,
+        alertPosition: AlertPosition = .topCenter,
+        alertSize: AlertSizePreset = .standard,
+        alertStyle: AlertStyle = .subtle,
+        alertSoundEnabled: Bool = false
     ) {
         self.sensitivity = sensitivity
         self.graceSeconds = graceSeconds
@@ -188,6 +248,37 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         self.detectSlouching = detectSlouching
         self.detectTilt = detectTilt
         self.selectedCameraID = selectedCameraID
+        self.alertPosition = alertPosition
+        self.alertSize = alertSize
+        self.alertStyle = alertStyle
+        self.alertSoundEnabled = alertSoundEnabled
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case sensitivity
+        case graceSeconds
+        case detectForwardLean
+        case detectSlouching
+        case detectTilt
+        case selectedCameraID
+        case alertPosition
+        case alertSize
+        case alertStyle
+        case alertSoundEnabled
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.sensitivity = try container.decodeIfPresent(SensitivityPreset.self, forKey: .sensitivity) ?? .medium
+        self.graceSeconds = try container.decodeIfPresent(Double.self, forKey: .graceSeconds) ?? 4.0
+        self.detectForwardLean = try container.decodeIfPresent(Bool.self, forKey: .detectForwardLean) ?? true
+        self.detectSlouching = try container.decodeIfPresent(Bool.self, forKey: .detectSlouching) ?? true
+        self.detectTilt = try container.decodeIfPresent(Bool.self, forKey: .detectTilt) ?? true
+        self.selectedCameraID = try container.decodeIfPresent(String.self, forKey: .selectedCameraID)
+        self.alertPosition = try container.decodeIfPresent(AlertPosition.self, forKey: .alertPosition) ?? .topCenter
+        self.alertSize = try container.decodeIfPresent(AlertSizePreset.self, forKey: .alertSize) ?? .standard
+        self.alertStyle = try container.decodeIfPresent(AlertStyle.self, forKey: .alertStyle) ?? .subtle
+        self.alertSoundEnabled = try container.decodeIfPresent(Bool.self, forKey: .alertSoundEnabled) ?? false
     }
 }
 

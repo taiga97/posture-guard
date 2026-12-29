@@ -1,6 +1,22 @@
 import AppKit
-import SwiftUI
 import PostureCore
+import SwiftUI
+
+public struct AlertPresentationOptions: Equatable, Sendable {
+    public let position: AlertPosition
+    public let size: AlertSizePreset
+    public let style: AlertStyle
+
+    public init(
+        position: AlertPosition = .topCenter,
+        size: AlertSizePreset = .standard,
+        style: AlertStyle = .subtle
+    ) {
+        self.position = position
+        self.size = size
+        self.style = style
+    }
+}
 
 private final class NonActivatingPanel: NSPanel {
     override var canBecomeKey: Bool { false }
@@ -10,18 +26,110 @@ private final class NonActivatingPanel: NSPanel {
 private struct FloatingAlertPayload: Equatable {
     let issues: [PostureIssueKind]
     let elapsedSeconds: TimeInterval
+    let options: AlertPresentationOptions
     let isTestPreview: Bool
+}
+
+private struct AlertSizeMetrics {
+    let width: CGFloat
+    let padH: CGFloat
+    let padV: CGFloat
+    let iconCircle: CGFloat
+    let iconFont: CGFloat
+    let titleFont: CGFloat
+    let secondaryFont: CGFloat
+    let hintFont: CGFloat
+    let badgeFont: CGFloat
+    let badgePadH: CGFloat
+    let badgePadV: CGFloat
+    let cornerRadius: CGFloat
+    let spacing: CGFloat
+    let outerPadding: CGFloat
+
+    init(preset: AlertSizePreset) {
+        switch preset {
+        case .compact:
+            self.width = 370
+            self.padH = 12
+            self.padV = 9
+            self.iconCircle = 30
+            self.iconFont = 14
+            self.titleFont = 13
+            self.secondaryFont = 10
+            self.hintFont = 11
+            self.badgeFont = 10
+            self.badgePadH = 8
+            self.badgePadV = 3
+            self.cornerRadius = 14
+            self.spacing = 10
+            self.outerPadding = 10
+        case .standard:
+            self.width = 450
+            self.padH = 16
+            self.padV = 12
+            self.iconCircle = 38
+            self.iconFont = 18
+            self.titleFont = 14
+            self.secondaryFont = 11
+            self.hintFont = 12
+            self.badgeFont = 11
+            self.badgePadH = 9
+            self.badgePadV = 4
+            self.cornerRadius = 18
+            self.spacing = 12
+            self.outerPadding = 12
+        case .large:
+            self.width = 570
+            self.padH = 20
+            self.padV = 16
+            self.iconCircle = 48
+            self.iconFont = 22
+            self.titleFont = 18
+            self.secondaryFont = 13
+            self.hintFont = 14
+            self.badgeFont = 12
+            self.badgePadH = 11
+            self.badgePadV = 5
+            self.cornerRadius = 22
+            self.spacing = 14
+            self.outerPadding = 16
+        case .extraLarge:
+            self.width = 700
+            self.padH = 26
+            self.padV = 22
+            self.iconCircle = 58
+            self.iconFont = 28
+            self.titleFont = 24
+            self.secondaryFont = 15
+            self.hintFont = 16
+            self.badgeFont = 14
+            self.badgePadH = 14
+            self.badgePadV = 6
+            self.cornerRadius = 26
+            self.spacing = 18
+            self.outerPadding = 20
+        }
+    }
 }
 
 private struct FloatingAlertView: View {
     let payload: FloatingAlertPayload
+    @State private var pulseExpanded = false
 
     private var primaryIssue: PostureIssueKind {
         payload.issues.first ?? .leaningForward
     }
 
+    private var metrics: AlertSizeMetrics {
+        AlertSizeMetrics(preset: payload.options.size)
+    }
+
+    private var isVivid: Bool {
+        payload.options.style == .vivid || payload.options.style == .screenGlow
+    }
+
     private var accentColor: Color {
-        payload.isTestPreview ? Color.orange : Color(red: 0.96, green: 0.42, blue: 0.25)
+        payload.isTestPreview ? Color.orange : Color(red: 0.96, green: 0.34, blue: 0.22)
     }
 
     private var secondarySummary: String? {
@@ -30,75 +138,203 @@ private struct FloatingAlertView: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: metrics.spacing) {
             ZStack {
                 Circle()
-                    .fill(accentColor.opacity(0.20))
-                    .frame(width: 38, height: 38)
+                    .fill(isVivid ? Color.white.opacity(0.24) : accentColor.opacity(0.20))
+                    .frame(width: metrics.iconCircle, height: metrics.iconCircle)
                 Image(systemName: primaryIssue.symbolName)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(accentColor)
+                    .font(.system(size: metrics.iconFont, weight: .bold))
+                    .foregroundStyle(isVivid ? Color.white : accentColor)
             }
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: payload.options.size == .extraLarge ? 4 : 2) {
                 HStack(spacing: 6) {
                     Text(payload.isTestPreview ? "テスト表示: \(primaryIssue.alertTitle)" : primaryIssue.alertTitle)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.primary)
+                        .font(.system(size: metrics.titleFont, weight: .bold))
+                        .foregroundStyle(isVivid ? Color.white : Color.primary)
+                        .lineLimit(1)
 
                     if let secondarySummary {
                         Text(secondarySummary)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: metrics.secondaryFont, weight: .medium))
+                            .foregroundStyle(isVivid ? Color.white.opacity(0.9) : Color.secondary)
+                            .lineLimit(1)
                     }
                 }
                 Text(primaryIssue.hint)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: metrics.hintFont, weight: isVivid ? .medium : .regular))
+                    .foregroundStyle(isVivid ? Color.white.opacity(0.92) : Color.secondary)
             }
 
             Spacer(minLength: 8)
 
             Text(payload.isTestPreview ? "プレビュー" : "\(Int(payload.elapsedSeconds.rounded()))秒継続")
-                .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                .foregroundStyle(accentColor)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
+                .font(.system(size: metrics.badgeFont, weight: .bold).monospacedDigit())
+                .foregroundStyle(isVivid ? Color.white : accentColor)
+                .padding(.horizontal, metrics.badgePadH)
+                .padding(.vertical, metrics.badgePadV)
                 .background(
                     Capsule()
-                        .fill(accentColor.opacity(0.14))
+                        .fill(isVivid ? Color.white.opacity(0.22) : accentColor.opacity(0.14))
                 )
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .frame(width: 440, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(.ultraThinMaterial)
+        .padding(.horizontal, metrics.padH)
+        .padding(.vertical, metrics.padV)
+        .frame(width: metrics.width, alignment: .leading)
+        .background(cardBackground)
+        .overlay(cardBorder)
+        .shadow(
+            color: isVivid ? accentColor.opacity(pulseExpanded ? 0.55 : 0.30) : Color.black.opacity(0.22),
+            radius: isVivid ? (pulseExpanded ? 26 : 16) : 18,
+            x: 0,
+            y: isVivid ? 10 : 8
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(accentColor.opacity(0.45), lineWidth: 1.2)
-        )
-        .shadow(color: .black.opacity(0.22), radius: 18, x: 0, y: 8)
-        .padding(12)
+        .scaleEffect(isVivid && pulseExpanded ? 1.022 : 1.0)
+        .padding(metrics.outerPadding)
+        .onAppear {
+            updatePulseAnimation()
+        }
+        .onChange(of: payload.options.style) { _, _ in
+            updatePulseAnimation()
+        }
+    }
+
+    @ViewBuilder
+    private var cardBackground: some View {
+        let shape = RoundedRectangle(cornerRadius: metrics.cornerRadius, style: .continuous)
+        if isVivid {
+            shape.fill(
+                LinearGradient(
+                    colors: payload.isTestPreview
+                        ? [Color(red: 0.96, green: 0.36, blue: 0.16), Color(red: 0.88, green: 0.22, blue: 0.18)]
+                        : [Color(red: 0.92, green: 0.20, blue: 0.20), Color(red: 0.86, green: 0.36, blue: 0.14)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+        } else {
+            shape.fill(.ultraThinMaterial)
+        }
+    }
+
+    @ViewBuilder
+    private var cardBorder: some View {
+        let shape = RoundedRectangle(cornerRadius: metrics.cornerRadius, style: .continuous)
+        if isVivid {
+            shape.strokeBorder(Color.white.opacity(0.72), lineWidth: 2.2)
+        } else {
+            shape.strokeBorder(accentColor.opacity(0.45), lineWidth: 1.2)
+        }
+    }
+
+    private func updatePulseAnimation() {
+        if isVivid {
+            pulseExpanded = false
+            withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) {
+                pulseExpanded = true
+            }
+        } else {
+            withAnimation(.easeOut(duration: 0.15)) {
+                pulseExpanded = false
+            }
+        }
     }
 }
 
-/// フォーカスを奪わずクリック透過で画面上部にフローティングHUDを表示するコントローラ
+private struct ScreenEdgeGlowView: View {
+    let isTestPreview: Bool
+    @State private var glowBright = false
+
+    private var edgeColor: Color {
+        isTestPreview
+            ? Color(red: 1.0, green: 0.42, blue: 0.14)
+            : Color(red: 0.96, green: 0.22, blue: 0.18)
+    }
+
+    var body: some View {
+        let band: CGFloat = 52
+        let opacity = glowBright ? 0.88 : 0.48
+
+        ZStack {
+            // Top vignette
+            VStack(spacing: 0) {
+                LinearGradient(
+                    colors: [edgeColor.opacity(0.65 * opacity), .clear],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: band)
+                Spacer()
+            }
+            // Bottom vignette
+            VStack(spacing: 0) {
+                Spacer()
+                LinearGradient(
+                    colors: [.clear, edgeColor.opacity(0.65 * opacity)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: band)
+            }
+            // Left vignette
+            HStack(spacing: 0) {
+                LinearGradient(
+                    colors: [edgeColor.opacity(0.60 * opacity), .clear],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: band)
+                Spacer()
+            }
+            // Right vignette
+            HStack(spacing: 0) {
+                Spacer()
+                LinearGradient(
+                    colors: [.clear, edgeColor.opacity(0.60 * opacity)],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: band)
+            }
+            // Outer crisp frame border
+            Rectangle()
+                .strokeBorder(edgeColor.opacity(opacity), lineWidth: 10)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) {
+                glowBright = true
+            }
+        }
+    }
+}
+
+/// フォーカスを奪わずクリック透過で画面上・中央・下などにフローティングHUDと縁グローを表示するコントローラ
 @MainActor
 public final class FloatingAlertWindowController {
     private var panel: NonActivatingPanel?
     private var hostingView: NSHostingView<FloatingAlertView>?
+    private var edgeGlowPanel: NonActivatingPanel?
+    private var edgeGlowHostingView: NSHostingView<ScreenEdgeGlowView>?
+
     private var isVisible = false
+    private var isEdgeGlowVisible = false
     private var hideGeneration = 0
 
     public init() {}
 
-    public func show(issues: [PostureIssueKind], elapsed: TimeInterval, isTestPreview: Bool = false) {
+    public func show(
+        issues: [PostureIssueKind],
+        elapsed: TimeInterval,
+        options: AlertPresentationOptions = AlertPresentationOptions(),
+        isTestPreview: Bool = false
+    ) {
         let payload = FloatingAlertPayload(
             issues: issues.isEmpty ? [.leaningForward] : issues,
             elapsedSeconds: elapsed,
+            options: options,
             isTestPreview: isTestPreview
         )
         hideGeneration += 1
@@ -108,12 +344,17 @@ public final class FloatingAlertWindowController {
             hostingView.rootView = view
         } else {
             let newHosting = NSHostingView(rootView: view)
-            newHosting.frame = NSRect(x: 0, y: 0, width: 464, height: 92)
             hostingView = newHosting
         }
 
         let panel = ensurePanel()
-        position(panel: panel)
+        position(panel: panel, options: options)
+
+        if options.style == .screenGlow {
+            showEdgeGlow(isTestPreview: isTestPreview)
+        } else {
+            hideEdgeGlowImmediately()
+        }
 
         if !isVisible {
             isVisible = true
@@ -124,33 +365,82 @@ public final class FloatingAlertWindowController {
                 context.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 panel.animator().alphaValue = 1.0
             }
+        } else {
+            panel.alphaValue = 1.0
+            panel.orderFrontRegardless()
         }
     }
 
     public func hide() {
-        guard isVisible, let panel else { return }
+        guard isVisible || isEdgeGlowVisible else { return }
         isVisible = false
+        isEdgeGlowVisible = false
         hideGeneration += 1
         let expectedGeneration = hideGeneration
+
+        let hudPanel = panel
+        let glowPanel = edgeGlowPanel
 
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.20
             context.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            panel.animator().alphaValue = 0.0
+            hudPanel?.animator().alphaValue = 0.0
+            glowPanel?.animator().alphaValue = 0.0
         } completionHandler: { [weak self] in
             Task { @MainActor in
-                guard let self, self.hideGeneration == expectedGeneration, !self.isVisible else { return }
-                panel.orderOut(nil)
+                guard let self, self.hideGeneration == expectedGeneration else { return }
+                if !self.isVisible {
+                    hudPanel?.orderOut(nil)
+                }
+                if !self.isEdgeGlowVisible {
+                    glowPanel?.orderOut(nil)
+                }
             }
         }
     }
 
-    private func ensurePanel() -> NonActivatingPanel {
-        if let panel {
-            return panel
+    private func showEdgeGlow(isTestPreview: Bool) {
+        let glowView = ScreenEdgeGlowView(isTestPreview: isTestPreview)
+        if let edgeGlowHostingView {
+            edgeGlowHostingView.rootView = glowView
+        } else {
+            edgeGlowHostingView = NSHostingView(rootView: glowView)
         }
+
+        let glowPanel = ensureEdgeGlowPanel()
+        if let screenFrame = activeScreen?.frame {
+            glowPanel.setFrame(screenFrame, display: true)
+        }
+
+        if !isEdgeGlowVisible {
+            isEdgeGlowVisible = true
+            glowPanel.alphaValue = 0.0
+            glowPanel.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.25
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                glowPanel.animator().alphaValue = 1.0
+            }
+        } else {
+            glowPanel.alphaValue = 1.0
+            glowPanel.orderFrontRegardless()
+        }
+    }
+
+    private func hideEdgeGlowImmediately() {
+        guard isEdgeGlowVisible || edgeGlowPanel?.isVisible == true else { return }
+        isEdgeGlowVisible = false
+        edgeGlowPanel?.alphaValue = 0.0
+        edgeGlowPanel?.orderOut(nil)
+    }
+
+    private var activeScreen: NSScreen? {
+        NSScreen.main ?? NSScreen.screens.first
+    }
+
+    private func makeOverlayPanel(contentRect: NSRect) -> NonActivatingPanel {
         let panel = NonActivatingPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 464, height: 92),
+            contentRect: contentRect,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -168,18 +458,58 @@ public final class FloatingAlertWindowController {
             .stationary,
             .ignoresCycle
         ]
+        return panel
+    }
+
+    private func ensurePanel() -> NonActivatingPanel {
+        if let panel {
+            return panel
+        }
+        let panel = makeOverlayPanel(contentRect: NSRect(x: 0, y: 0, width: 474, height: 96))
         panel.contentView = hostingView
         self.panel = panel
         return panel
     }
 
-    private func position(panel: NSPanel) {
-        let screen = NSScreen.main ?? NSScreen.screens.first
-        guard let visibleFrame = screen?.visibleFrame else { return }
-        let fittingSize = hostingView?.fittingSize ?? NSSize(width: 464, height: 92)
-        let size = NSSize(width: max(464, fittingSize.width), height: max(84, fittingSize.height))
-        let originX = visibleFrame.midX - size.width * 0.5
-        let originY = visibleFrame.maxY - size.height - 10
+    private func ensureEdgeGlowPanel() -> NonActivatingPanel {
+        if let edgeGlowPanel {
+            return edgeGlowPanel
+        }
+        let frame = activeScreen?.frame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+        let glowPanel = makeOverlayPanel(contentRect: frame)
+        glowPanel.contentView = edgeGlowHostingView
+        self.edgeGlowPanel = glowPanel
+        return glowPanel
+    }
+
+    private func position(panel: NSPanel, options: AlertPresentationOptions) {
+        guard let visibleFrame = activeScreen?.visibleFrame else { return }
+        hostingView?.layoutSubtreeIfNeeded()
+        let fitting = hostingView?.fittingSize ?? .zero
+        let fallbackWidth = AlertSizeMetrics(preset: options.size).width + AlertSizeMetrics(preset: options.size).outerPadding * 2
+        let size = NSSize(
+            width: max(fallbackWidth, fitting.width),
+            height: max(72, fitting.height)
+        )
+
+        let originX: CGFloat
+        let originY: CGFloat
+
+        switch options.position {
+        case .topCenter:
+            originX = visibleFrame.midX - size.width * 0.5
+            originY = visibleFrame.maxY - size.height - 12
+        case .topRight:
+            originX = visibleFrame.maxX - size.width - 16
+            originY = visibleFrame.maxY - size.height - 12
+        case .center:
+            originX = visibleFrame.midX - size.width * 0.5
+            originY = visibleFrame.midY - size.height * 0.5
+        case .bottomCenter:
+            originX = visibleFrame.midX - size.width * 0.5
+            originY = visibleFrame.minY + 18
+        }
+
         panel.setFrame(NSRect(origin: NSPoint(x: originX, y: originY), size: size), display: true)
     }
 }

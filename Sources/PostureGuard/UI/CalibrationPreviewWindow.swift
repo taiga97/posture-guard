@@ -122,7 +122,7 @@ public struct CalibrationPreviewWindow: View {
             settingsColumn
         }
         .padding(18)
-        .frame(minWidth: 760, minHeight: 460)
+        .frame(minWidth: 790, minHeight: 500)
         .onAppear {
             model.refreshCameraStatus()
         }
@@ -308,6 +308,47 @@ public struct CalibrationPreviewWindow: View {
                     .padding(6)
                 }
 
+                GroupBox("アラートの見た目") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Picker("目立たせ方", selection: $model.settings.alertStyle) {
+                            ForEach(AlertStyle.allCases) { style in
+                                Text(style.displayName).tag(style)
+                            }
+                        }
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("大きさ")
+                                .font(.system(size: 12))
+                            Picker("大きさ", selection: $model.settings.alertSize) {
+                                ForEach(AlertSizePreset.allCases) { size in
+                                    Text(size.displayName).tag(size)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                        }
+
+                        Picker("表示場所", selection: $model.settings.alertPosition) {
+                            ForEach(AlertPosition.allCases) { position in
+                                Text(position.displayName).tag(position)
+                            }
+                        }
+
+                        Toggle("アラート時に音を鳴らす", isOn: $model.settings.alertSoundEnabled)
+
+                        Button {
+                            model.triggerTestAlert()
+                        } label: {
+                            Label("アラート表示をテスト", systemImage: "bell.badge")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.regular)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(6)
+                }
+
                 GroupBox("感度と猶予時間") {
                     VStack(alignment: .leading, spacing: 10) {
                         Picker("判定感度", selection: $model.settings.sensitivity) {
@@ -356,19 +397,8 @@ public struct CalibrationPreviewWindow: View {
                     .padding(6)
                 }
 
-                GroupBox("テストと管理") {
+                GroupBox("管理") {
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Button {
-                                model.triggerTestAlert()
-                            } label: {
-                                Label("アラート表示をテスト", systemImage: "bell.badge")
-                            }
-                            Spacer()
-                        }
-
-                        Divider()
-
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("今日の記録")
@@ -396,6 +426,6 @@ public struct CalibrationPreviewWindow: View {
                 }
             }
         }
-        .frame(width: 280)
+        .frame(width: 300)
     }
 }

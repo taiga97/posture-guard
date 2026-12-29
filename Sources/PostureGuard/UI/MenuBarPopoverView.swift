@@ -329,6 +329,47 @@ public struct MenuBarPopoverView: View {
                 )
                 .controlSize(.small)
             }
+
+            VStack(spacing: 5) {
+                HStack {
+                    Text("アラート強調")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Picker("目立たせ方", selection: $model.settings.alertStyle) {
+                        ForEach(AlertStyle.allCases) { style in
+                            Text(style.displayName).tag(style)
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .fixedSize()
+                }
+
+                HStack(spacing: 6) {
+                    Text("大きさ・場所")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Picker("大きさ", selection: $model.settings.alertSize) {
+                        ForEach(AlertSizePreset.allCases) { size in
+                            Text(size.displayName).tag(size)
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .fixedSize()
+
+                    Picker("表示場所", selection: $model.settings.alertPosition) {
+                        ForEach(AlertPosition.allCases) { position in
+                            Text(position.displayName).tag(position)
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .fixedSize()
+                }
+            }
         }
     }
 

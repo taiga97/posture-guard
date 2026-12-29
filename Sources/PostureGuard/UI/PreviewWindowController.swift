@@ -36,13 +36,13 @@ public final class PreviewWindowController: NSObject, NSWindowDelegate {
         let hostingController = NSHostingController(rootView: contentView)
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 800, height: 500),
+            contentRect: NSRect(x: 0, y: 0, width: 830, height: 530),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         window.title = "Posture Guard — プレビュー & 設定"
-        window.minSize = NSSize(width: 760, height: 460)
+        window.minSize = NSSize(width: 790, height: 500)
         window.isReleasedWhenClosed = false
         window.contentViewController = hostingController
         window.delegate = self
