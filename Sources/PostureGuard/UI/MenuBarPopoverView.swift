@@ -397,6 +397,11 @@ public struct MenuBarPopoverView: View {
                 .font(.system(size: 11))
                 .controlSize(.small)
 
+            Toggle("Dock と Command+Tab に表示", isOn: $model.settings.showInDock)
+                .toggleStyle(.checkbox)
+                .font(.system(size: 11))
+                .controlSize(.small)
+
             VStack(spacing: 5) {
                 HStack {
                     Text("アラート強調")

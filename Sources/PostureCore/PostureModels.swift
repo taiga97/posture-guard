@@ -274,6 +274,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
     public var alertColor: AlertColorPreset
     public var alertSoundEnabled: Bool
     public var quickPauseMinutes: Int
+    public var showInDock: Bool
 
     public static let minGraceSeconds: Double = 2.0
     public static let maxGraceSeconds: Double = 15.0
@@ -335,7 +336,8 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         alertStyle: AlertStyle = .subtle,
         alertColor: AlertColorPreset = .red,
         alertSoundEnabled: Bool = false,
-        quickPauseMinutes: Int = 10
+        quickPauseMinutes: Int = 10,
+        showInDock: Bool = true
     ) {
         self.sensitivity = sensitivity
         self.toleranceMultiplier = toleranceMultiplier ?? sensitivity.multiplier
@@ -357,6 +359,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         self.alertColor = alertColor
         self.alertSoundEnabled = alertSoundEnabled
         self.quickPauseMinutes = quickPauseMinutes
+        self.showInDock = showInDock
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -380,6 +383,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         case alertColor
         case alertSoundEnabled
         case quickPauseMinutes
+        case showInDock
     }
 
     public init(from decoder: Decoder) throws {
@@ -405,6 +409,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         self.alertColor = try container.decodeIfPresent(AlertColorPreset.self, forKey: .alertColor) ?? .red
         self.alertSoundEnabled = try container.decodeIfPresent(Bool.self, forKey: .alertSoundEnabled) ?? false
         self.quickPauseMinutes = try container.decodeIfPresent(Int.self, forKey: .quickPauseMinutes) ?? 10
+        self.showInDock = try container.decodeIfPresent(Bool.self, forKey: .showInDock) ?? true
     }
 }
 

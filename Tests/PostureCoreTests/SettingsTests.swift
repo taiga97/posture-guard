@@ -24,7 +24,8 @@ final class SettingsTests: XCTestCase {
             alertStyle: .screenGlow,
             alertColor: .purple,
             alertSoundEnabled: true,
-            quickPauseMinutes: 15
+            quickPauseMinutes: 15,
+            showInDock: false
         )
 
         let data = try JSONEncoder().encode(original)
@@ -32,6 +33,7 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(decoded, original)
         XCTAssertEqual(decoded.toleranceMultiplier, 2.15, accuracy: 0.001)
         XCTAssertEqual(decoded.clampedQuickPauseMinutes, 15)
+        XCTAssertFalse(decoded.showInDock)
 
         original.applySensitivityPreset(.relaxed)
         XCTAssertEqual(original.sensitivity, .relaxed)
@@ -72,6 +74,7 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(decoded.alertColor, .red)
         XCTAssertFalse(decoded.alertSoundEnabled)
         XCTAssertEqual(decoded.quickPauseMinutes, 10)
+        XCTAssertTrue(decoded.showInDock)
     }
 
     func testAdjustToleranceStepsAndClampsCleanly() {

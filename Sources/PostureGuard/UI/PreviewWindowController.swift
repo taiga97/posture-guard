@@ -23,6 +23,13 @@ public final class PreviewWindowController: NSObject, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    public func bringToFrontIfVisible() {
+        guard let window, window.isVisible else { return }
+        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     public func windowWillClose(_ notification: Notification) {
         PostureAppModel.shared.setPreviewWindowVisible(false)
     }

@@ -27,6 +27,7 @@ public final class PostureAppModel: ObservableObject {
 
     public let menuBarIcon = MenuBarIconModel()
     public var onOpenPreviewWindow: (() -> Void)?
+    public var onShowInDockChanged: ((Bool) -> Void)?
 
     @Published public private(set) var status: PostureStatus = .uncalibrated
     @Published public private(set) var breakdown: PostureMetricsBreakdown = .zero
@@ -39,6 +40,9 @@ public final class PostureAppModel: ObservableObject {
             persistSettings()
             if settings.selectedCameraID != oldValue.selectedCameraID {
                 captureService.selectCamera(id: settings.selectedCameraID)
+            }
+            if settings.showInDock != oldValue.showInDock {
+                onShowInDockChanged?(settings.showInDock)
             }
             if settings.alertPosition != oldValue.alertPosition
                 || settings.alertSize != oldValue.alertSize
