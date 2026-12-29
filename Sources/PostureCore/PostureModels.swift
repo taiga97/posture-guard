@@ -151,6 +151,7 @@ public struct PostureBaseline: Codable, Equatable, Sendable {
 }
 
 public enum SensitivityPreset: String, Codable, CaseIterable, Identifiable, Sendable {
+    case relaxed
     case low
     case medium
     case high
@@ -159,6 +160,7 @@ public enum SensitivityPreset: String, Codable, CaseIterable, Identifiable, Send
 
     public var displayName: String {
         switch self {
+        case .relaxed: return "ゆるめ"
         case .low: return "控えめ"
         case .medium: return "標準"
         case .high: return "厳しめ"
@@ -167,7 +169,8 @@ public enum SensitivityPreset: String, Codable, CaseIterable, Identifiable, Send
 
     public var multiplier: Double {
         switch self {
-        case .low: return 1.30
+        case .relaxed: return 1.80
+        case .low: return 1.35
         case .medium: return 1.00
         case .high: return 0.75
         }
@@ -252,6 +255,7 @@ public enum AlertColorPreset: String, Codable, CaseIterable, Identifiable, Senda
 
 public struct PostureSettings: Codable, Equatable, Sendable {
     public var sensitivity: SensitivityPreset
+    public var toleranceMultiplier: Double
     public var graceSeconds: Double
     public var detectForwardLean: Bool
     public var detectSlouching: Bool
@@ -273,9 +277,20 @@ public struct PostureSettings: Codable, Equatable, Sendable {
 
     public static let minGraceSeconds: Double = 2.0
     public static let maxGraceSeconds: Double = 15.0
+    public static let minToleranceMultiplier: Double = 0.60
+    public static let maxToleranceMultiplier: Double = 2.50
     public static let sedentaryMinuteOptions: [Int] = [20, 30, 45, 60, 90, 120]
     public static let eyeBreakMinuteOptions: [Int] = [15, 20, 30, 45]
     public static let quickPauseMinuteOptions: [Int] = [3, 5, 10, 15, 20, 30, 45, 60]
+
+    public var clampedToleranceMultiplier: Double {
+        min(max(toleranceMultiplier, Self.minToleranceMultiplier), Self.maxToleranceMultiplier)
+    }
+
+    public mutating func applySensitivityPreset(_ preset: SensitivityPreset) {
+        sensitivity = preset
+        toleranceMultiplier = preset.multiplier
+    }
 
     public var clampedGraceSeconds: Double {
         min(max(graceSeconds, Self.minGraceSeconds), Self.maxGraceSeconds)
@@ -295,6 +310,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
 
     public init(
         sensitivity: SensitivityPreset = .medium,
+        toleranceMultiplier: Double? = nil,
         graceSeconds: Double = 4.0,
         detectForwardLean: Bool = true,
         detectSlouching: Bool = true,
@@ -315,6 +331,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         quickPauseMinutes: Int = 10
     ) {
         self.sensitivity = sensitivity
+        self.toleranceMultiplier = toleranceMultiplier ?? sensitivity.multiplier
         self.graceSeconds = graceSeconds
         self.detectForwardLean = detectForwardLean
         self.detectSlouching = detectSlouching
@@ -337,6 +354,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case sensitivity
+        case toleranceMultiplier
         case graceSeconds
         case detectForwardLean
         case detectSlouching
@@ -359,7 +377,9 @@ public struct PostureSettings: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.sensitivity = try container.decodeIfPresent(SensitivityPreset.self, forKey: .sensitivity) ?? .medium
+        let decodedSensitivity = try container.decodeIfPresent(SensitivityPreset.self, forKey: .sensitivity) ?? .medium
+        self.sensitivity = decodedSensitivity
+        self.toleranceMultiplier = try container.decodeIfPresent(Double.self, forKey: .toleranceMultiplier) ?? decodedSensitivity.multiplier
         self.graceSeconds = try container.decodeIfPresent(Double.self, forKey: .graceSeconds) ?? 4.0
         self.detectForwardLean = try container.decodeIfPresent(Bool.self, forKey: .detectForwardLean) ?? true
         self.detectSlouching = try container.decodeIfPresent(Bool.self, forKey: .detectSlouching) ?? true

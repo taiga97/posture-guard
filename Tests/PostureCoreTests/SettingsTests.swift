@@ -4,8 +4,9 @@ import XCTest
 
 final class SettingsTests: XCTestCase {
     func testPostureSettingsCodableRoundTripWithAlertOptions() throws {
-        let original = PostureSettings(
+        var original = PostureSettings(
             sensitivity: .high,
+            toleranceMultiplier: 2.15,
             graceSeconds: 6.0,
             detectForwardLean: true,
             detectSlouching: false,
@@ -29,7 +30,12 @@ final class SettingsTests: XCTestCase {
         let data = try JSONEncoder().encode(original)
         let decoded = try JSONDecoder().decode(PostureSettings.self, from: data)
         XCTAssertEqual(decoded, original)
+        XCTAssertEqual(decoded.toleranceMultiplier, 2.15, accuracy: 0.001)
         XCTAssertEqual(decoded.clampedQuickPauseMinutes, 15)
+
+        original.applySensitivityPreset(.relaxed)
+        XCTAssertEqual(original.sensitivity, .relaxed)
+        XCTAssertEqual(original.toleranceMultiplier, 1.80, accuracy: 0.001)
     }
 
     func testPostureSettingsBackwardCompatibleDecode() throws {
@@ -46,6 +52,7 @@ final class SettingsTests: XCTestCase {
 
         let decoded = try JSONDecoder().decode(PostureSettings.self, from: legacyJSON)
         XCTAssertEqual(decoded.sensitivity, .low)
+        XCTAssertEqual(decoded.toleranceMultiplier, SensitivityPreset.low.multiplier, accuracy: 0.001)
         XCTAssertEqual(decoded.graceSeconds, 7.0)
         XCTAssertTrue(decoded.detectForwardLean)
         XCTAssertTrue(decoded.detectSlouching)

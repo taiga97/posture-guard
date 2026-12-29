@@ -341,14 +341,34 @@ public struct MenuBarPopoverView: View {
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Picker("感度", selection: $model.settings.sensitivity) {
+                Picker("感度", selection: Binding(
+                    get: { model.settings.sensitivity },
+                    set: { model.settings.applySensitivityPreset($0) }
+                )) {
                     ForEach(SensitivityPreset.allCases) { preset in
                         Text(preset.displayName).tag(preset)
                     }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 190)
+                .frame(width: 224)
+                .controlSize(.small)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text("許容幅")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(Int((model.settings.clampedToleranceMultiplier * 100).rounded()))%")
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                }
+                Slider(
+                    value: $model.settings.toleranceMultiplier,
+                    in: PostureSettings.minToleranceMultiplier...PostureSettings.maxToleranceMultiplier,
+                    step: 0.05
+                )
                 .controlSize(.small)
             }
 

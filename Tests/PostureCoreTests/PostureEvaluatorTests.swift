@@ -215,6 +215,41 @@ final class PostureEvaluatorTests: XCTestCase {
         XCTAssertEqual(highRes.status.activeIssues, [.leaningForward])
     }
 
+    func testRelaxedAndCustomToleranceAllowsModerateShift() {
+        var relaxedEval = PostureEvaluator(emaAlpha: 1.0)
+        // Moderate forward shift (+25% face scale) and slight drop
+        let moderateShift = makeObs(offset: 0, faceScale: 0.25, faceCenterY: 0.51)
+
+        // Relaxed preset (1.80x): forward threshold = 1.324, drop threshold = 0.63 -> stays .good
+        let relaxedRes = relaxedEval.evaluate(
+            observation: moderateShift,
+            baseline: defaultBaseline,
+            settings: PostureSettings(sensitivity: .relaxed),
+            isPaused: false
+        )
+        XCTAssertEqual(relaxedRes.status, .good)
+
+        // Deep forward lean (+50% face scale): exceeds relaxed threshold (1.324) -> still detected!
+        let deepLean = makeObs(offset: 1, faceScale: 0.30, faceCenterY: 0.55)
+        let deepRes = relaxedEval.evaluate(
+            observation: deepLean,
+            baseline: defaultBaseline,
+            settings: PostureSettings(sensitivity: .relaxed),
+            isPaused: false
+        )
+        XCTAssertEqual(deepRes.status.activeIssues, [.leaningForward])
+
+        // Custom fine-tuned toleranceMultiplier (2.20x): forward threshold = 1.396
+        var customEval = PostureEvaluator(emaAlpha: 1.0)
+        let customRes = customEval.evaluate(
+            observation: makeObs(offset: 0, faceScale: 0.27),
+            baseline: defaultBaseline,
+            settings: PostureSettings(sensitivity: .medium, toleranceMultiplier: 2.20),
+            isPaused: false
+        )
+        XCTAssertEqual(customRes.status, .good)
+    }
+
     func testLookingSidewaysExcludedWhenEnabled() {
         var evaluator = PostureEvaluator(emaAlpha: 1.0)
         let settings = PostureSettings(

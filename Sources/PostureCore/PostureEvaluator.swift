@@ -220,7 +220,7 @@ public struct PostureEvaluator: Sendable {
             return EvaluationResult(status: .good, breakdown: .zero, didTriggerNewAlert: false)
         }
 
-        let m = settings.sensitivity.multiplier
+        let m = settings.clampedToleranceMultiplier
         let yawDelta = abs((smoothed.faceYawDeg ?? 0.0) - (baseline.faceYawDeg ?? 0.0))
         let yawThreshold = (lastStatus == .lookingSideways) ? sidewaysExitYawDeg : sidewaysEnterYawDeg
 
@@ -296,7 +296,7 @@ public struct PostureEvaluator: Sendable {
         // 4. 頬杖・顔への手つき
         let chinRestScore: Double
         if settings.detectChinRest {
-            let chinThreshold = 0.48 * m
+            let chinThreshold = min(0.48 * m, 0.85)
             chinRestScore = max(0.0, (smoothed.handNearFaceProximity ?? 0.0) / max(chinThreshold, 0.05))
         } else {
             chinRestScore = 0.0

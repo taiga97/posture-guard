@@ -458,12 +458,33 @@ public struct CalibrationPreviewWindow: View {
 
                 GroupBox("感度と猶予時間") {
                     VStack(alignment: .leading, spacing: 10) {
-                        Picker("判定感度", selection: $model.settings.sensitivity) {
+                        Picker("判定感度", selection: Binding(
+                            get: { model.settings.sensitivity },
+                            set: { model.settings.applySensitivityPreset($0) }
+                        )) {
                             ForEach(SensitivityPreset.allCases) { preset in
                                 Text(preset.displayName).tag(preset)
                             }
                         }
                         .pickerStyle(.segmented)
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("姿勢の許容幅（微調整）")
+                                    .font(.system(size: 12))
+                                Spacer()
+                                Text("\(Int((model.settings.clampedToleranceMultiplier * 100).rounded()))%")
+                                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                            }
+                            Slider(
+                                value: $model.settings.toleranceMultiplier,
+                                in: PostureSettings.minToleranceMultiplier...PostureSettings.maxToleranceMultiplier,
+                                step: 0.05
+                            )
+                            Text("数値が大きいほど、少し姿勢を変えても反応しにくくなります。")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                        }
 
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
