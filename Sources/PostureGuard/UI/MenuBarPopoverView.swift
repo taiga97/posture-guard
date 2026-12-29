@@ -58,7 +58,7 @@ public struct MenuBarPopoverView: View {
     private var headerSection: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Posture Guard")
+                Text("猫背レーダー")
                     .font(.system(size: 14, weight: .bold))
                 HStack(spacing: 5) {
                     Circle()
@@ -90,7 +90,7 @@ public struct MenuBarPopoverView: View {
             Label("カメラへのアクセスが必要です", systemImage: "video.slash.fill")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.orange)
-            Text("システム設定 → プライバシーとセキュリティ → カメラ で Posture Guard を許可してください。")
+            Text("システム設定 → プライバシーとセキュリティ → カメラ で 猫背レーダー を許可してください。")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
             Button("システム設定を開く") {

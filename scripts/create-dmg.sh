@@ -8,21 +8,21 @@ cd "${ROOT_DIR}"
 "${SCRIPT_DIR}/build-app.sh"
 
 VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${ROOT_DIR}/Resources/Info.plist")"
-APP_DIR="${ROOT_DIR}/dist/PostureGuard.app"
-DMG_NAME="PostureGuard-v${VERSION}-arm64.dmg"
+APP_DIR="${ROOT_DIR}/dist/PostureRadar.app"
+DMG_NAME="PostureRadar-v${VERSION}-arm64.dmg"
 DMG_PATH="${ROOT_DIR}/dist/${DMG_NAME}"
 SHA_PATH="${DMG_PATH}.sha256"
 
 STAGE_DIR="$(mktemp -d)"
 trap 'rm -rf "${STAGE_DIR}"' EXIT
 
-cp -R "${APP_DIR}" "${STAGE_DIR}/PostureGuard.app"
+cp -R "${APP_DIR}" "${STAGE_DIR}/PostureRadar.app"
 ln -s /Applications "${STAGE_DIR}/Applications"
 
 echo "==> Creating DMG: ${DMG_PATH}"
 rm -f "${DMG_PATH}" "${SHA_PATH}"
 hdiutil create \
-    -volname "Posture Guard" \
+    -volname "Posture Radar" \
     -srcfolder "${STAGE_DIR}" \
     -ov \
     -format UDZO \

@@ -15,7 +15,7 @@ public enum CalibrationPhase: Equatable, Sendable {
 @MainActor
 public final class MenuBarIconModel: ObservableObject {
     @Published public var symbolName: String = "scope"
-    @Published public var accessibilityLabel: String = "Posture Guard"
+    @Published public var accessibilityLabel: String = "猫背レーダー"
 }
 
 @MainActor
@@ -636,7 +636,7 @@ public final class PostureAppModel: ObservableObject {
         if menuBarIcon.symbolName != nextSymbol {
             menuBarIcon.symbolName = nextSymbol
         }
-        let nextLabel = "Posture Guard: \(statusSummaryText)"
+        let nextLabel = "猫背レーダー: \(statusSummaryText)"
         if menuBarIcon.accessibilityLabel != nextLabel {
             menuBarIcon.accessibilityLabel = nextLabel
         }

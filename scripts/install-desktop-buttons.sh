@@ -3,10 +3,10 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-TARGET_APP="${ROOT_DIR}/dist/PostureGuard.app"
+TARGET_APP="${ROOT_DIR}/dist/PostureRadar.app"
 DESKTOP_DIR="${HOME}/Desktop"
-START_APP="${DESKTOP_DIR}/PostureGuard-起動.app"
-STOP_APP="${DESKTOP_DIR}/PostureGuard-停止.app"
+START_APP="${DESKTOP_DIR}/猫背レーダー-起動.app"
+STOP_APP="${DESKTOP_DIR}/猫背レーダー-停止.app"
 
 FORCE=0
 if [[ "${1:-}" == "--force" ]]; then
@@ -16,7 +16,7 @@ fi
 for dest in "${START_APP}" "${STOP_APP}"; do
     if [[ -e "${dest}" && "${FORCE}" -ne 1 ]]; then
         echo "Already exists: ${dest}" >&2
-        echo "Pass --force to replace existing PostureGuard desktop buttons." >&2
+        echo "Pass --force to replace existing 猫背レーダー desktop buttons." >&2
         exit 1
     fi
 done
@@ -26,7 +26,7 @@ trap 'rm -rf "${WORK_DIR}"' EXIT
 
 cat > "${WORK_DIR}/start.applescript" <<EOF
 on run
-    set installedAppPath to "/Applications/PostureGuard.app"
+    set installedAppPath to "/Applications/PostureRadar.app"
     set fallbackAppPath to "${TARGET_APP}"
     try
         set isInstalled to (do shell script "test -d " & quoted form of installedAppPath & " && echo 1 || echo 0")
@@ -37,7 +37,7 @@ on run
             do shell script "/usr/bin/open " & quoted form of fallbackAppPath
         end if
     on error
-        display alert "Posture Guard が見つかりません" message "先に /Applications へ配置するか、ビルドを実行してください: ${ROOT_DIR}/scripts/build-app.sh" as warning
+        display alert "猫背レーダー が見つかりません" message "先に /Applications へ配置するか、ビルドを実行してください: ${ROOT_DIR}/scripts/build-app.sh" as warning
     end try
 end run
 EOF
@@ -47,9 +47,9 @@ on run
     set wasRunning to (do shell script "/usr/bin/pgrep -x PostureGuard >/dev/null 2>&1 && echo 1 || echo 0")
     if wasRunning is "1" then
         do shell script "/usr/bin/pkill -TERM -x PostureGuard || true"
-        display notification "姿勢監視を停止しました" with title "Posture Guard"
+        display notification "姿勢監視を停止しました" with title "猫背レーダー"
     else
-        display notification "Posture Guard はすでに停止しています" with title "Posture Guard"
+        display notification "猫背レーダー はすでに停止しています" with title "猫背レーダー"
     end if
 end run
 EOF
@@ -229,17 +229,17 @@ echo "==> Installing desktop buttons..."
 build_applet \
     "${WORK_DIR}/start.applescript" \
     "${WORK_DIR}/start.icns" \
-    "com.local.posture-guard.launcher" \
-    "PostureGuard 起動" \
-    "${WORK_DIR}/PostureGuard-起動.app" \
+    "com.local.posture-radar.launcher" \
+    "猫背レーダー 起動" \
+    "${WORK_DIR}/猫背レーダー-起動.app" \
     "${START_APP}"
 
 build_applet \
     "${WORK_DIR}/stop.applescript" \
     "${WORK_DIR}/stop.icns" \
-    "com.local.posture-guard.stopper" \
-    "PostureGuard 停止" \
-    "${WORK_DIR}/PostureGuard-停止.app" \
+    "com.local.posture-radar.stopper" \
+    "猫背レーダー 停止" \
+    "${WORK_DIR}/猫背レーダー-停止.app" \
     "${STOP_APP}"
 
 echo ""

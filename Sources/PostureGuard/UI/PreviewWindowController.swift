@@ -41,7 +41,7 @@ public final class PreviewWindowController: NSObject, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "Posture Guard — プレビュー & 設定"
+        window.title = "猫背レーダー — プレビュー & 設定"
         window.minSize = NSSize(width: 790, height: 500)
         window.isReleasedWhenClosed = false
         window.contentViewController = hostingController

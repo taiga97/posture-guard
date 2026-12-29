@@ -14,10 +14,10 @@ if [[ ! -f "${ICON_PATH}" ]]; then
     exit 1
 fi
 
-echo "==> Building PostureGuard (release)..."
+echo "==> Building Posture Radar (release)..."
 swift build -c release
 
-APP_DIR="${ROOT_DIR}/dist/PostureGuard.app"
+APP_DIR="${ROOT_DIR}/dist/PostureRadar.app"
 CONTENTS_DIR="${APP_DIR}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
@@ -29,6 +29,8 @@ cp "${ROOT_DIR}/.build/release/PostureGuard" "${MACOS_DIR}/PostureGuard"
 chmod +x "${MACOS_DIR}/PostureGuard"
 cp "${PLIST_PATH}" "${CONTENTS_DIR}/Info.plist"
 cp "${ICON_PATH}" "${RESOURCES_DIR}/AppIcon.icns"
+cp -R "${ROOT_DIR}/Resources/ja.lproj" "${RESOURCES_DIR}/ja.lproj"
+cp -R "${ROOT_DIR}/Resources/en.lproj" "${RESOURCES_DIR}/en.lproj"
 
 SIGN_IDENTITY="${CODESIGN_IDENTITY:--}"
 echo "==> Signing app bundle (${BUNDLE_ID}) with identity: ${SIGN_IDENTITY}"
