@@ -5,6 +5,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${ROOT_DIR}"
 
+PLIST_PATH="${ROOT_DIR}/Resources/Info.plist"
+ICON_PATH="${ROOT_DIR}/Resources/AppIcon.icns"
+BUNDLE_ID="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "${PLIST_PATH}")"
+
+if [[ ! -f "${ICON_PATH}" ]]; then
+    echo "Missing ${ICON_PATH}" >&2
+    exit 1
+fi
+
 echo "==> Building PostureGuard (release)..."
 swift build -c release
 
@@ -18,11 +27,12 @@ mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 
 cp "${ROOT_DIR}/.build/release/PostureGuard" "${MACOS_DIR}/PostureGuard"
 chmod +x "${MACOS_DIR}/PostureGuard"
-cp "${ROOT_DIR}/Resources/Info.plist" "${CONTENTS_DIR}/Info.plist"
+cp "${PLIST_PATH}" "${CONTENTS_DIR}/Info.plist"
+cp "${ICON_PATH}" "${RESOURCES_DIR}/AppIcon.icns"
 
 SIGN_IDENTITY="${CODESIGN_IDENTITY:--}"
-echo "==> Signing app bundle with identity: ${SIGN_IDENTITY}"
-codesign --force --deep --sign "${SIGN_IDENTITY}" --identifier com.local.posture-guard "${APP_DIR}"
+echo "==> Signing app bundle (${BUNDLE_ID}) with identity: ${SIGN_IDENTITY}"
+codesign --force --deep --sign "${SIGN_IDENTITY}" --identifier "${BUNDLE_ID}" "${APP_DIR}"
 
 echo "==> Verifying app bundle..."
 plutil -lint "${CONTENTS_DIR}/Info.plist"

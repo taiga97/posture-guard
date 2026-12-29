@@ -7,9 +7,11 @@
     <key>CFBundleDisplayName</key>
     <string>Posture Guard</string>
     <key>CFBundleIdentifier</key>
-    <string>com.local.posture-guard</string>
+    <string>io.github.taiga97.posture-guard</string>
     <key>CFBundleExecutable</key>
     <string>PostureGuard</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -23,6 +25,6 @@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSCameraUsageDescription</key>
-    <string>リアルタイムに姿勢（前屈み・猫背・傾き）をローカルで分析するためにカメラを使用します。映像は外部に送信・保存されません。</string>
+    <string>リアルタイムに姿勢（前屈み・猫背・傾き・頬杖）をローカルで分析するためにカメラを使用します。映像は外部に送信・保存されません。</string>
 </dict>
 </plist>
