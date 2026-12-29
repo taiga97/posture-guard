@@ -267,7 +267,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
 
     public static let minGraceSeconds: Double = 2.0
     public static let maxGraceSeconds: Double = 15.0
-    public static let sedentaryMinuteOptions: [Int] = [20, 30, 45, 60, 90]
+    public static let sedentaryMinuteOptions: [Int] = [20, 30, 45, 60, 90, 120]
     public static let eyeBreakMinuteOptions: [Int] = [15, 20, 30, 45]
 
     public var clampedGraceSeconds: Double {
@@ -290,7 +290,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         detectTilt: Bool = true,
         detectChinRest: Bool = true,
         detectSedentary: Bool = true,
-        sedentaryMinutes: Int = 45,
+        sedentaryMinutes: Int = 90,
         detectEyeBreak: Bool = true,
         eyeBreakMinutes: Int = 20,
         selectedCameraID: String? = nil,
@@ -346,7 +346,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         self.detectTilt = try container.decodeIfPresent(Bool.self, forKey: .detectTilt) ?? true
         self.detectChinRest = try container.decodeIfPresent(Bool.self, forKey: .detectChinRest) ?? true
         self.detectSedentary = try container.decodeIfPresent(Bool.self, forKey: .detectSedentary) ?? true
-        self.sedentaryMinutes = try container.decodeIfPresent(Int.self, forKey: .sedentaryMinutes) ?? 45
+        self.sedentaryMinutes = try container.decodeIfPresent(Int.self, forKey: .sedentaryMinutes) ?? 90
         self.detectEyeBreak = try container.decodeIfPresent(Bool.self, forKey: .detectEyeBreak) ?? true
         self.eyeBreakMinutes = try container.decodeIfPresent(Int.self, forKey: .eyeBreakMinutes) ?? 20
         self.selectedCameraID = try container.decodeIfPresent(String.self, forKey: .selectedCameraID)

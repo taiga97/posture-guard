@@ -48,7 +48,7 @@ final class SettingsTests: XCTestCase {
         XCTAssertFalse(decoded.detectTilt)
         XCTAssertTrue(decoded.detectChinRest)
         XCTAssertTrue(decoded.detectSedentary)
-        XCTAssertEqual(decoded.sedentaryMinutes, 45)
+        XCTAssertEqual(decoded.sedentaryMinutes, 90)
         XCTAssertTrue(decoded.detectEyeBreak)
         XCTAssertEqual(decoded.eyeBreakMinutes, 20)
         XCTAssertEqual(decoded.selectedCameraID, "builtin")
