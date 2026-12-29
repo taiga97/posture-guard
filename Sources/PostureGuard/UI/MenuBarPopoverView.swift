@@ -4,7 +4,6 @@ import SwiftUI
 
 public struct MenuBarPopoverView: View {
     @ObservedObject var model: PostureAppModel
-    @Environment(\.openWindow) private var openWindow
 
     public init(model: PostureAppModel) {
         self.model = model
@@ -287,8 +286,7 @@ public struct MenuBarPopoverView: View {
             }
 
             Button {
-                openWindow(id: "preview")
-                NSApp.activate(ignoringOtherApps: true)
+                model.openPreviewWindow()
             } label: {
                 Label("プレビュー・詳細設定を開く", systemImage: "camera.viewfinder")
                     .frame(maxWidth: .infinity)

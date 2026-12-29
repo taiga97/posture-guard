@@ -13,15 +13,25 @@ public enum CalibrationPhase: Equatable, Sendable {
 }
 
 @MainActor
+public final class MenuBarIconModel: ObservableObject {
+    @Published public var symbolName: String = "scope"
+    @Published public var accessibilityLabel: String = "Posture Guard"
+}
+
+@MainActor
 public final class PostureAppModel: ObservableObject {
     public static let shared = PostureAppModel()
 
     private static let baselineKey = "postureGuard.baseline"
     private static let settingsKey = "postureGuard.settings"
 
+    public let menuBarIcon = MenuBarIconModel()
+    public var onOpenPreviewWindow: (() -> Void)?
+
     @Published public private(set) var status: PostureStatus = .uncalibrated
     @Published public private(set) var breakdown: PostureMetricsBreakdown = .zero
     @Published public private(set) var latestObservation: PostureObservation?
+    @Published public private(set) var isPreviewWindowVisible: Bool = false
     @Published public private(set) var baseline: PostureBaseline?
     @Published public var settings: PostureSettings {
         didSet {
@@ -163,6 +173,20 @@ public final class PostureAppModel: ObservableObject {
         if baseline == nil {
             status = .uncalibrated
         }
+        syncMenuBarIcon()
+    }
+
+    public func openPreviewWindow() {
+        onOpenPreviewWindow?()
+    }
+
+    public func setPreviewWindowVisible(_ visible: Bool) {
+        guard isPreviewWindowVisible != visible else { return }
+        isPreviewWindowVisible = visible
+        if !visible && !isCapturingCalibration {
+            latestObservation = nil
+        }
+        updateCaptureState()
     }
 
     public func startLifecycleIfNeeded() {
@@ -184,12 +208,14 @@ public final class PostureAppModel: ObservableObject {
     public func refreshCameraStatus() {
         cameraAuthStatus = CameraCaptureService.authorizationStatus()
         availableCameras = CameraCaptureService.availableCameras()
+        syncMenuBarIcon()
     }
 
     public func requestCameraAccess() async {
         let granted = await CameraCaptureService.requestAccess()
         cameraAuthStatus = granted ? .authorized : CameraCaptureService.authorizationStatus()
         availableCameras = CameraCaptureService.availableCameras()
+        syncMenuBarIcon()
         updateCaptureState()
     }
 
@@ -220,6 +246,7 @@ public final class PostureAppModel: ObservableObject {
         evaluator.reset()
         status = .paused
         breakdown = .zero
+        syncMenuBarIcon()
         if !isTestAlertActive {
             alertController.hide()
         }
@@ -236,6 +263,7 @@ public final class PostureAppModel: ObservableObject {
         evaluator.reset()
         status = baseline == nil ? .uncalibrated : .good
         breakdown = .zero
+        syncMenuBarIcon()
         updateCaptureState()
     }
 
@@ -277,6 +305,7 @@ public final class PostureAppModel: ObservableObject {
             for remaining in stride(from: 3, through: 1, by: -1) {
                 guard let self, !Task.isCancelled else { return }
                 self.calibrationPhase = .countdown(secondsRemaining: remaining)
+                self.updateCaptureState()
                 try? await Task.sleep(for: .seconds(1))
             }
             guard let self, !Task.isCancelled else { return }
@@ -284,6 +313,7 @@ public final class PostureAppModel: ObservableObject {
             self.calibrationRecorder.reset()
             self.isCapturingCalibration = true
             self.calibrationPhase = .capturing(collected: 0, target: self.targetCalibrationSamples)
+            self.updateCaptureState()
 
             self.captureTimeoutTask = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(2.8))
@@ -299,6 +329,7 @@ public final class PostureAppModel: ObservableObject {
         isCapturingCalibration = false
         calibrationRecorder.reset()
         calibrationPhase = .idle
+        updateCaptureState()
     }
 
     public func triggerTestAlert() {
@@ -324,7 +355,9 @@ public final class PostureAppModel: ObservableObject {
         evaluator.reset()
         status = isPaused ? .paused : .uncalibrated
         breakdown = .zero
+        syncMenuBarIcon()
         syncAlertOverlay()
+        updateCaptureState()
     }
 
     public static func formatDuration(_ seconds: TimeInterval) -> String {
@@ -344,7 +377,9 @@ public final class PostureAppModel: ObservableObject {
     // MARK: - Private
 
     private func handleObservation(_ observation: PostureObservation) {
-        latestObservation = observation
+        if isPreviewWindowVisible || isCapturingCalibration {
+            latestObservation = observation
+        }
 
         if isCapturingCalibration {
             calibrationRecorder.add(observation)
@@ -363,8 +398,13 @@ public final class PostureAppModel: ObservableObject {
             isPaused: isPaused || isSystemSuspended
         )
 
-        status = result.status
-        breakdown = result.breakdown
+        if status != result.status {
+            status = result.status
+            syncMenuBarIcon()
+        }
+        if breakdown != result.breakdown {
+            breakdown = result.breakdown
+        }
 
         let delta: Double
         if let lastTickDate {
@@ -380,7 +420,9 @@ public final class PostureAppModel: ObservableObject {
             deltaSeconds: delta,
             now: observation.timestamp
         )
-        stats = statsStore.stats
+        if stats != statsStore.stats {
+            stats = statsStore.stats
+        }
 
         syncAlertOverlay()
     }
@@ -398,7 +440,9 @@ public final class PostureAppModel: ObservableObject {
             status = .good
             breakdown = .zero
             calibrationPhase = .succeeded
+            syncMenuBarIcon()
             syncAlertOverlay()
+            updateCaptureState()
 
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(2.0))
@@ -411,6 +455,18 @@ public final class PostureAppModel: ObservableObject {
             calibrationPhase = .failed(
                 message: "顔が十分に検出できませんでした。明るい場所で正面を向き、もう一度お試しください。"
             )
+            updateCaptureState()
+        }
+    }
+
+    private func syncMenuBarIcon() {
+        let nextSymbol = menuBarSymbolName
+        if menuBarIcon.symbolName != nextSymbol {
+            menuBarIcon.symbolName = nextSymbol
+        }
+        let nextLabel = "Posture Guard: \(statusSummaryText)"
+        if menuBarIcon.accessibilityLabel != nextLabel {
+            menuBarIcon.accessibilityLabel = nextLabel
         }
     }
 
@@ -435,12 +491,21 @@ public final class PostureAppModel: ObservableObject {
             resume()
         } else {
             pauseRemainingSeconds = remaining
+            syncMenuBarIcon()
         }
+    }
+
+    private var isCalibratingOrCapturing: Bool {
+        if isCapturingCalibration { return true }
+        if case .countdown = calibrationPhase { return true }
+        return false
     }
 
     private func updateCaptureState() {
         isSystemSuspended = isScreenLocked || isSystemSleeping
-        let shouldRun = (cameraAuthStatus == .authorized) && !isPaused && !isSystemSuspended
+        let needsCamera = (baseline != nil) || isPreviewWindowVisible || isCalibratingOrCapturing
+        let shouldRun = (cameraAuthStatus == .authorized) && !isPaused && !isSystemSuspended && needsCamera
+        syncMenuBarIcon()
         if shouldRun {
             captureService.start(cameraID: settings.selectedCameraID)
         } else {

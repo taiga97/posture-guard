@@ -181,6 +181,10 @@ public struct CalibrationPreviewWindow: View {
                         .foregroundStyle(.secondary)
                 }
             }
+
+            Text("このウィンドウを閉じてもメニューバーから常駐監視を続けます（再度アプリを開くとこの画面を表示できます）。")
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
         }
     }
 

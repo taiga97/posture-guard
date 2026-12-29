@@ -3,29 +3,42 @@ import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    let previewWindowController = PreviewWindowController()
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        PostureAppModel.shared.startLifecycleIfNeeded()
+        let model = PostureAppModel.shared
+        model.onOpenPreviewWindow = { [weak self] in
+            self?.previewWindowController.showAndFocus()
+        }
+        model.startLifecycleIfNeeded()
+        previewWindowController.showAndFocus()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        previewWindowController.showAndFocus()
+        return true
+    }
+}
+
+private struct MenuBarIconLabel: View {
+    @ObservedObject var icon: MenuBarIconModel
+
+    var body: some View {
+        Image(systemName: icon.symbolName)
+            .accessibilityLabel(icon.accessibilityLabel)
     }
 }
 
 @main
 struct PostureGuardApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var model = PostureAppModel.shared
 
     var body: some Scene {
         MenuBarExtra {
-            MenuBarPopoverView(model: model)
+            MenuBarPopoverView(model: PostureAppModel.shared)
         } label: {
-            Image(systemName: model.menuBarSymbolName)
-                .accessibilityLabel("Posture Guard: \(model.statusSummaryText)")
+            MenuBarIconLabel(icon: PostureAppModel.shared.menuBarIcon)
         }
         .menuBarExtraStyle(.window)
-
-        Window("Posture Guard — プレビュー & 設定", id: "preview") {
-            CalibrationPreviewWindow(model: model)
-        }
-        .defaultSize(width: 790, height: 500)
-        .windowResizability(.contentMinSize)
     }
 }
