@@ -21,12 +21,14 @@ final class SettingsTests: XCTestCase {
             alertSize: .extraLarge,
             alertStyle: .screenGlow,
             alertColor: .purple,
-            alertSoundEnabled: true
+            alertSoundEnabled: true,
+            quickPauseMinutes: 15
         )
 
         let data = try JSONEncoder().encode(original)
         let decoded = try JSONDecoder().decode(PostureSettings.self, from: data)
         XCTAssertEqual(decoded, original)
+        XCTAssertEqual(decoded.clampedQuickPauseMinutes, 15)
     }
 
     func testPostureSettingsBackwardCompatibleDecode() throws {
@@ -60,5 +62,6 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(decoded.alertStyle, .subtle)
         XCTAssertEqual(decoded.alertColor, .red)
         XCTAssertFalse(decoded.alertSoundEnabled)
+        XCTAssertEqual(decoded.quickPauseMinutes, 10)
     }
 }

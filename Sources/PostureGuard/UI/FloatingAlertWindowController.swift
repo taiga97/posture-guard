@@ -76,23 +76,37 @@ public struct AlertPresentationOptions: Equatable, Sendable {
     public let size: AlertSizePreset
     public let style: AlertStyle
     public let color: AlertColorPreset
+    public let quickPauseMinutes: Int
 
     public init(
         position: AlertPosition = .topCenter,
         size: AlertSizePreset = .standard,
         style: AlertStyle = .subtle,
-        color: AlertColorPreset = .red
+        color: AlertColorPreset = .red,
+        quickPauseMinutes: Int = 10
     ) {
         self.position = position
         self.size = size
         self.style = style
         self.color = color
+        self.quickPauseMinutes = quickPauseMinutes
     }
 }
 
 private final class NonActivatingPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+}
+
+private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+}
+
+private enum AlertActionButtonKind {
+    case timedPause
+    case indefinitePause
 }
 
 public enum AlertBannerContent: Equatable, Sendable {
@@ -190,7 +204,10 @@ private struct AlertSizeMetrics {
 
 private struct FloatingAlertView: View {
     let payload: FloatingAlertPayload
+    let onTimedPause: () -> Void
+    let onIndefinitePause: () -> Void
     @State private var pulseExpanded = false
+    @State private var hoveredButton: AlertActionButtonKind?
 
     private var symbolName: String {
         switch payload.content {
@@ -266,46 +283,64 @@ private struct FloatingAlertView: View {
     }
 
     var body: some View {
-        HStack(spacing: metrics.spacing) {
-            ZStack {
-                Circle()
-                    .fill(isVivid ? colorPreset.vividBadgeBackground : accentColor.opacity(0.20))
-                    .frame(width: metrics.iconCircle, height: metrics.iconCircle)
-                Image(systemName: symbolName)
-                    .font(.system(size: metrics.iconFont, weight: .bold))
-                    .foregroundStyle(isVivid ? colorPreset.vividForegroundColor : accentColor)
-            }
-
-            VStack(alignment: .leading, spacing: payload.options.size == .extraLarge ? 4 : 2) {
-                HStack(spacing: 6) {
-                    Text(titleText)
-                        .font(.system(size: metrics.titleFont, weight: .bold))
-                        .foregroundStyle(isVivid ? colorPreset.vividForegroundColor : Color.primary)
-                        .lineLimit(1)
-
-                    if let secondarySummary {
-                        Text(secondarySummary)
-                            .font(.system(size: metrics.secondaryFont, weight: .medium))
-                            .foregroundStyle(isVivid ? colorPreset.vividSecondaryForegroundColor : Color.secondary)
-                            .lineLimit(1)
-                    }
+        VStack(alignment: .leading, spacing: max(8, metrics.spacing * 0.72)) {
+            HStack(spacing: metrics.spacing) {
+                ZStack {
+                    Circle()
+                        .fill(isVivid ? colorPreset.vividBadgeBackground : accentColor.opacity(0.20))
+                        .frame(width: metrics.iconCircle, height: metrics.iconCircle)
+                    Image(systemName: symbolName)
+                        .font(.system(size: metrics.iconFont, weight: .bold))
+                        .foregroundStyle(isVivid ? colorPreset.vividForegroundColor : accentColor)
                 }
-                Text(hintText)
-                    .font(.system(size: metrics.hintFont, weight: isVivid ? .medium : .regular))
-                    .foregroundStyle(isVivid ? colorPreset.vividSecondaryForegroundColor : Color.secondary)
+
+                VStack(alignment: .leading, spacing: payload.options.size == .extraLarge ? 4 : 2) {
+                    HStack(spacing: 6) {
+                        Text(titleText)
+                            .font(.system(size: metrics.titleFont, weight: .bold))
+                            .foregroundStyle(isVivid ? colorPreset.vividForegroundColor : Color.primary)
+                            .lineLimit(1)
+
+                        if let secondarySummary {
+                            Text(secondarySummary)
+                                .font(.system(size: metrics.secondaryFont, weight: .medium))
+                                .foregroundStyle(isVivid ? colorPreset.vividSecondaryForegroundColor : Color.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    Text(hintText)
+                        .font(.system(size: metrics.hintFont, weight: isVivid ? .medium : .regular))
+                        .foregroundStyle(isVivid ? colorPreset.vividSecondaryForegroundColor : Color.secondary)
+                }
+
+                Spacer(minLength: 8)
+
+                Text(badgeText)
+                    .font(.system(size: metrics.badgeFont, weight: .bold).monospacedDigit())
+                    .foregroundStyle(isVivid ? colorPreset.vividForegroundColor : accentColor)
+                    .padding(.horizontal, metrics.badgePadH)
+                    .padding(.vertical, metrics.badgePadV)
+                    .background(
+                        Capsule()
+                            .fill(isVivid ? colorPreset.vividBadgeBackground : accentColor.opacity(0.14))
+                    )
             }
 
-            Spacer(minLength: 8)
-
-            Text(badgeText)
-                .font(.system(size: metrics.badgeFont, weight: .bold).monospacedDigit())
-                .foregroundStyle(isVivid ? colorPreset.vividForegroundColor : accentColor)
-                .padding(.horizontal, metrics.badgePadH)
-                .padding(.vertical, metrics.badgePadV)
-                .background(
-                    Capsule()
-                        .fill(isVivid ? colorPreset.vividBadgeBackground : accentColor.opacity(0.14))
+            HStack(spacing: 8) {
+                Spacer()
+                actionButton(
+                    kind: .timedPause,
+                    title: "\(payload.options.quickPauseMinutes)分停止",
+                    systemImage: "clock",
+                    action: onTimedPause
                 )
+                actionButton(
+                    kind: .indefinitePause,
+                    title: "一時停止",
+                    systemImage: "pause.fill",
+                    action: onIndefinitePause
+                )
+            }
         }
         .padding(.horizontal, metrics.padH)
         .padding(.vertical, metrics.padV)
@@ -325,6 +360,43 @@ private struct FloatingAlertView: View {
         }
         .onChange(of: payload.options.style) { _, _ in
             updatePulseAnimation()
+        }
+    }
+
+    private func actionButton(
+        kind: AlertActionButtonKind,
+        title: String,
+        systemImage: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        let isHovered = (hoveredButton == kind)
+        let foreground: Color = isVivid ? colorPreset.vividForegroundColor : Color.primary
+        let baseBackground: Color = isVivid ? colorPreset.vividBadgeBackground : Color.primary.opacity(0.08)
+        let hoverBackground: Color = isVivid
+            ? colorPreset.vividForegroundColor.opacity(colorPreset == .yellow ? 0.20 : 0.32)
+            : Color.primary.opacity(0.16)
+        let borderColor: Color = isVivid ? colorPreset.vividBorderColor.opacity(0.75) : Color.primary.opacity(0.16)
+        let fontSize: CGFloat = max(11, metrics.badgeFont)
+
+        return Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(.system(size: fontSize, weight: .semibold).monospacedDigit())
+                .foregroundStyle(foreground)
+                .padding(.horizontal, metrics.badgePadH + 3)
+                .padding(.vertical, metrics.badgePadV + 1)
+                .background(
+                    Capsule()
+                        .fill(isHovered ? hoverBackground : baseBackground)
+                )
+                .overlay(
+                    Capsule()
+                        .strokeBorder(borderColor, lineWidth: 1)
+                )
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            hoveredButton = inside ? kind : (hoveredButton == kind ? nil : hoveredButton)
         }
     }
 
@@ -435,11 +507,14 @@ private struct ScreenEdgeGlowView: View {
     }
 }
 
-/// フォーカスを奪わずクリック透過で画面上・中央・下などにフローティングHUDと縁グローを表示するコントローラ
+/// フォーカスを奪わずクリック操作できるフローティングHUDとクリック透過の縁グローを表示するコントローラ
 @MainActor
 public final class FloatingAlertWindowController {
+    public var onTimedPause: (() -> Void)?
+    public var onIndefinitePause: (() -> Void)?
+
     private var panel: NonActivatingPanel?
-    private var hostingView: NSHostingView<FloatingAlertView>?
+    private var hostingView: FirstMouseHostingView<FloatingAlertView>?
     private var edgeGlowPanel: NonActivatingPanel?
     private var edgeGlowHostingView: NSHostingView<ScreenEdgeGlowView>?
 
@@ -477,11 +552,15 @@ public final class FloatingAlertWindowController {
         )
         hideGeneration += 1
 
-        let view = FloatingAlertView(payload: payload)
+        let view = FloatingAlertView(
+            payload: payload,
+            onTimedPause: { [weak self] in self?.onTimedPause?() },
+            onIndefinitePause: { [weak self] in self?.onIndefinitePause?() }
+        )
         if let hostingView {
             hostingView.rootView = view
         } else {
-            let newHosting = NSHostingView(rootView: view)
+            let newHosting = FirstMouseHostingView(rootView: view)
             hostingView = newHosting
         }
 
@@ -576,7 +655,7 @@ public final class FloatingAlertWindowController {
         NSScreen.main ?? NSScreen.screens.first
     }
 
-    private func makeOverlayPanel(contentRect: NSRect) -> NonActivatingPanel {
+    private func makeOverlayPanel(contentRect: NSRect, ignoresMouseEvents: Bool) -> NonActivatingPanel {
         let panel = NonActivatingPanel(
             contentRect: contentRect,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -584,8 +663,9 @@ public final class FloatingAlertWindowController {
             defer: false
         )
         panel.isFloatingPanel = true
+        panel.becomesKeyOnlyIfNeeded = true
         panel.level = .statusBar
-        panel.ignoresMouseEvents = true
+        panel.ignoresMouseEvents = ignoresMouseEvents
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
@@ -603,7 +683,10 @@ public final class FloatingAlertWindowController {
         if let panel {
             return panel
         }
-        let panel = makeOverlayPanel(contentRect: NSRect(x: 0, y: 0, width: 474, height: 96))
+        let panel = makeOverlayPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 474, height: 126),
+            ignoresMouseEvents: false
+        )
         panel.contentView = hostingView
         self.panel = panel
         return panel
@@ -614,7 +697,7 @@ public final class FloatingAlertWindowController {
             return edgeGlowPanel
         }
         let frame = activeScreen?.frame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
-        let glowPanel = makeOverlayPanel(contentRect: frame)
+        let glowPanel = makeOverlayPanel(contentRect: frame, ignoresMouseEvents: true)
         glowPanel.contentView = edgeGlowHostingView
         self.edgeGlowPanel = glowPanel
         return glowPanel
@@ -627,7 +710,7 @@ public final class FloatingAlertWindowController {
         let fallbackWidth = AlertSizeMetrics(preset: options.size).width + AlertSizeMetrics(preset: options.size).outerPadding * 2
         let size = NSSize(
             width: max(fallbackWidth, fitting.width),
-            height: max(72, fitting.height)
+            height: max(108, fitting.height)
         )
 
         let originX: CGFloat

@@ -43,7 +43,8 @@ public final class PostureAppModel: ObservableObject {
             if settings.alertPosition != oldValue.alertPosition
                 || settings.alertSize != oldValue.alertSize
                 || settings.alertStyle != oldValue.alertStyle
-                || settings.alertColor != oldValue.alertColor {
+                || settings.alertColor != oldValue.alertColor
+                || settings.quickPauseMinutes != oldValue.quickPauseMinutes {
                 refreshVisibleAlert()
             }
         }
@@ -181,6 +182,18 @@ public final class PostureAppModel: ObservableObject {
 
         if baseline == nil {
             status = .uncalibrated
+        }
+        self.alertController.onTimedPause = { [weak self] in
+            guard let self else { return }
+            self.testAlertTask?.cancel()
+            self.isTestAlertActive = false
+            self.pause(minutes: self.settings.clampedQuickPauseMinutes)
+        }
+        self.alertController.onIndefinitePause = { [weak self] in
+            guard let self else { return }
+            self.testAlertTask?.cancel()
+            self.isTestAlertActive = false
+            self.pause(minutes: nil)
         }
         syncMenuBarIcon()
     }
@@ -350,7 +363,8 @@ public final class PostureAppModel: ObservableObject {
             position: settings.alertPosition,
             size: settings.alertSize,
             style: settings.alertStyle,
-            color: settings.alertColor
+            color: settings.alertColor,
+            quickPauseMinutes: settings.clampedQuickPauseMinutes
         )
     }
 

@@ -435,6 +435,12 @@ public struct CalibrationPreviewWindow: View {
                             }
                         }
 
+                        Picker("一時停止ボタンの時間", selection: $model.settings.quickPauseMinutes) {
+                            ForEach(PostureSettings.quickPauseMinuteOptions, id: \.self) { min in
+                                Text("\(min)分").tag(min)
+                            }
+                        }
+
                         Toggle("アラート時に音を鳴らす", isOn: $model.settings.alertSoundEnabled)
 
                         Button {

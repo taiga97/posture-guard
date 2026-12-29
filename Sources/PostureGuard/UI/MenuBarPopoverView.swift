@@ -309,9 +309,12 @@ public struct MenuBarPopoverView: View {
                     if model.isPaused {
                         Button("監視を再開") { model.resume() }
                     } else {
-                        Button("15分お休み") { model.pause(minutes: 15) }
-                        Button("30分お休み") { model.pause(minutes: 30) }
-                        Button("1時間お休み") { model.pause(minutes: 60) }
+                        let durations = Array(Set([model.settings.clampedQuickPauseMinutes, 15, 30, 60])).sorted()
+                        ForEach(durations, id: \.self) { minutes in
+                            Button(minutes == 60 ? "1時間お休み" : "\(minutes)分お休み") {
+                                model.pause(minutes: minutes)
+                            }
+                        }
                         Divider()
                         Button("再開まで一時停止") { model.pause(minutes: nil) }
                     }

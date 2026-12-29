@@ -265,11 +265,13 @@ public struct PostureSettings: Codable, Equatable, Sendable {
     public var alertStyle: AlertStyle
     public var alertColor: AlertColorPreset
     public var alertSoundEnabled: Bool
+    public var quickPauseMinutes: Int
 
     public static let minGraceSeconds: Double = 2.0
     public static let maxGraceSeconds: Double = 15.0
     public static let sedentaryMinuteOptions: [Int] = [20, 30, 45, 60, 90, 120]
     public static let eyeBreakMinuteOptions: [Int] = [15, 20, 30, 45]
+    public static let quickPauseMinuteOptions: [Int] = [3, 5, 10, 15, 20, 30, 45, 60]
 
     public var clampedGraceSeconds: Double {
         min(max(graceSeconds, Self.minGraceSeconds), Self.maxGraceSeconds)
@@ -281,6 +283,10 @@ public struct PostureSettings: Codable, Equatable, Sendable {
 
     public var clampedEyeBreakMinutes: Int {
         min(max(eyeBreakMinutes, 10), 60)
+    }
+
+    public var clampedQuickPauseMinutes: Int {
+        min(max(quickPauseMinutes, 1), 180)
     }
 
     public init(
@@ -300,7 +306,8 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         alertSize: AlertSizePreset = .standard,
         alertStyle: AlertStyle = .subtle,
         alertColor: AlertColorPreset = .red,
-        alertSoundEnabled: Bool = false
+        alertSoundEnabled: Bool = false,
+        quickPauseMinutes: Int = 10
     ) {
         self.sensitivity = sensitivity
         self.graceSeconds = graceSeconds
@@ -319,6 +326,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         self.alertStyle = alertStyle
         self.alertColor = alertColor
         self.alertSoundEnabled = alertSoundEnabled
+        self.quickPauseMinutes = quickPauseMinutes
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -339,6 +347,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         case alertStyle
         case alertColor
         case alertSoundEnabled
+        case quickPauseMinutes
     }
 
     public init(from decoder: Decoder) throws {
@@ -360,6 +369,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         self.alertStyle = try container.decodeIfPresent(AlertStyle.self, forKey: .alertStyle) ?? .subtle
         self.alertColor = try container.decodeIfPresent(AlertColorPreset.self, forKey: .alertColor) ?? .red
         self.alertSoundEnabled = try container.decodeIfPresent(Bool.self, forKey: .alertSoundEnabled) ?? false
+        self.quickPauseMinutes = try container.decodeIfPresent(Int.self, forKey: .quickPauseMinutes) ?? 10
     }
 }
 
