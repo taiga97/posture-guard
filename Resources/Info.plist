@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Posture Guard</string>
+    <key>CFBundleDisplayName</key>
+    <string>Posture Guard</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.local.posture-guard</string>
+    <key>CFBundleExecutable</key>
+    <string>PostureGuard</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSCameraUsageDescription</key>
+    <string>リアルタイムに姿勢（前屈み・猫背・傾き）をローカルで分析するためにカメラを使用します。映像は外部に送信・保存されません。</string>
+</dict>
+</plist>

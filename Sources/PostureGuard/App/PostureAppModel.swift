@@ -1,0 +1,532 @@
+import AppKit
+@preconcurrency import AVFoundation
+import Foundation
+import PostureCore
+import SwiftUI
+
+public enum CalibrationPhase: Equatable, Sendable {
+    case idle
+    case countdown(secondsRemaining: Int)
+    case capturing(collected: Int, target: Int)
+    case succeeded
+    case failed(message: String)
+}
+
+@MainActor
+public final class PostureAppModel: ObservableObject {
+    public static let shared = PostureAppModel()
+
+    private static let baselineKey = "postureGuard.baseline"
+    private static let settingsKey = "postureGuard.settings"
+
+    @Published public private(set) var status: PostureStatus = .uncalibrated
+    @Published public private(set) var breakdown: PostureMetricsBreakdown = .zero
+    @Published public private(set) var latestObservation: PostureObservation?
+    @Published public private(set) var baseline: PostureBaseline?
+    @Published public var settings: PostureSettings {
+        didSet {
+            guard settings != oldValue else { return }
+            persistSettings()
+            if settings.selectedCameraID != oldValue.selectedCameraID {
+                captureService.selectCamera(id: settings.selectedCameraID)
+            }
+        }
+    }
+    @Published public private(set) var stats: DailyPostureStats
+    @Published public private(set) var isPaused: Bool = false
+    @Published public private(set) var pauseRemainingSeconds: Int?
+    @Published public private(set) var isSystemSuspended: Bool = false
+    @Published public private(set) var isRunningCapture: Bool = false
+    @Published public private(set) var cameraAuthStatus: AVAuthorizationStatus = .notDetermined
+    @Published public private(set) var availableCameras: [CameraDeviceInfo] = []
+    @Published public private(set) var calibrationPhase: CalibrationPhase = .idle
+    @Published public private(set) var lastError: String?
+    @Published public private(set) var isTestAlertActive: Bool = false
+
+    private var evaluator = PostureEvaluator()
+    private var calibrationRecorder = CalibrationRecorder(minSamples: 4)
+    private let targetCalibrationSamples = 5
+    private var isCapturingCalibration = false
+    private var calibrationTask: Task<Void, Never>?
+    private var captureTimeoutTask: Task<Void, Never>?
+    private var testAlertTask: Task<Void, Never>?
+    private var pauseTimer: Timer?
+    private var pauseUntilDate: Date?
+    private var lastTickDate: Date?
+    private var hasStartedLifecycle = false
+    private var isScreenLocked = false
+    private var isSystemSleeping = false
+
+    private var statsStore: DailyStatsStore
+    private let alertController = FloatingAlertWindowController()
+    private var captureService: CameraCaptureService!
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var distributedObservers: [NSObjectProtocol] = []
+
+    public var previewSession: AVCaptureSession {
+        captureService.session
+    }
+
+    public var menuBarSymbolName: String {
+        if isPaused || isSystemSuspended {
+            return "pause.circle"
+        }
+        switch status {
+        case .uncalibrated:
+            return "scope"
+        case .paused:
+            return "pause.circle"
+        case .away:
+            return "person.slash"
+        case .good:
+            return "figure.stand"
+        case .warning:
+            return "exclamationmark.triangle"
+        case .alert:
+            return "exclamationmark.triangle.fill"
+        }
+    }
+
+    public var statusSummaryText: String {
+        if cameraAuthStatus == .denied || cameraAuthStatus == .restricted {
+            return "カメラ未許可"
+        }
+        if isSystemSuspended {
+            return "一時停止中（ロック/スリープ）"
+        }
+        if isPaused {
+            if let remaining = pauseRemainingSeconds {
+                return "一時停止中（残り \(Self.formatDuration(TimeInterval(remaining)))）"
+            }
+            return "一時停止中"
+        }
+        switch status {
+        case .uncalibrated:
+            return "未キャリブレーション"
+        case .paused:
+            return "一時停止中"
+        case .away:
+            return "離席中"
+        case .good:
+            return "良い姿勢です"
+        case .warning(let issues, _):
+            return "注意: \(issues.map(\.label).joined(separator: "・"))"
+        case .alert(let issues, _):
+            return "崩れ検知: \(issues.map(\.label).joined(separator: "・"))"
+        }
+    }
+
+    public var statusTintColor: Color {
+        if isPaused || isSystemSuspended {
+            return .secondary
+        }
+        switch status {
+        case .uncalibrated, .paused, .away:
+            return .secondary
+        case .good:
+            return .green
+        case .warning:
+            return .orange
+        case .alert:
+            return .red
+        }
+    }
+
+    private init() {
+        let loadedSettings = Self.loadSettings() ?? PostureSettings()
+        self.settings = loadedSettings
+        self.baseline = Self.loadBaseline()
+        self.statsStore = DailyStatsStore(persistence: UserDefaultsStatsPersistence())
+        self.stats = self.statsStore.stats
+        self.cameraAuthStatus = CameraCaptureService.authorizationStatus()
+        self.availableCameras = CameraCaptureService.availableCameras()
+
+        self.captureService = CameraCaptureService(
+            targetFPS: 3.0,
+            onObservation: { observation in
+                Task { @MainActor in
+                    PostureAppModel.shared.handleObservation(observation)
+                }
+            },
+            onRunningChanged: { running in
+                Task { @MainActor in
+                    PostureAppModel.shared.isRunningCapture = running
+                }
+            },
+            onError: { message in
+                Task { @MainActor in
+                    PostureAppModel.shared.lastError = message
+                }
+            }
+        )
+
+        if baseline == nil {
+            status = .uncalibrated
+        }
+    }
+
+    public func startLifecycleIfNeeded() {
+        guard !hasStartedLifecycle else { return }
+        hasStartedLifecycle = true
+
+        registerSystemObservers()
+        refreshCameraStatus()
+
+        if cameraAuthStatus == .notDetermined {
+            Task {
+                await requestCameraAccess()
+            }
+        } else {
+            updateCaptureState()
+        }
+    }
+
+    public func refreshCameraStatus() {
+        cameraAuthStatus = CameraCaptureService.authorizationStatus()
+        availableCameras = CameraCaptureService.availableCameras()
+    }
+
+    public func requestCameraAccess() async {
+        let granted = await CameraCaptureService.requestAccess()
+        cameraAuthStatus = granted ? .authorized : CameraCaptureService.authorizationStatus()
+        availableCameras = CameraCaptureService.availableCameras()
+        updateCaptureState()
+    }
+
+    public func openCameraSettings() {
+        CameraCaptureService.openCameraPrivacySettings()
+    }
+
+    public func pause(minutes: Int?) {
+        isPaused = true
+        pauseTimer?.invalidate()
+        pauseTimer = nil
+        lastTickDate = nil
+
+        if let minutes, minutes > 0 {
+            let until = Date().addingTimeInterval(Double(minutes * 60))
+            pauseUntilDate = until
+            pauseRemainingSeconds = minutes * 60
+            pauseTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+                Task { @MainActor in
+                    self?.updatePauseCountdown()
+                }
+            }
+        } else {
+            pauseUntilDate = nil
+            pauseRemainingSeconds = nil
+        }
+
+        evaluator.reset()
+        status = .paused
+        breakdown = .zero
+        if !isTestAlertActive {
+            alertController.hide()
+        }
+        updateCaptureState()
+    }
+
+    public func resume() {
+        isPaused = false
+        pauseUntilDate = nil
+        pauseRemainingSeconds = nil
+        pauseTimer?.invalidate()
+        pauseTimer = nil
+        lastTickDate = nil
+        evaluator.reset()
+        status = baseline == nil ? .uncalibrated : .good
+        breakdown = .zero
+        updateCaptureState()
+    }
+
+    public func togglePause() {
+        if isPaused {
+            resume()
+        } else {
+            pause(minutes: nil)
+        }
+    }
+
+    public func startCalibration() {
+        calibrationTask?.cancel()
+        captureTimeoutTask?.cancel()
+        isCapturingCalibration = false
+        calibrationRecorder.reset()
+
+        if cameraAuthStatus == .notDetermined {
+            Task {
+                await requestCameraAccess()
+                if self.cameraAuthStatus == .authorized {
+                    self.startCalibration()
+                }
+            }
+            return
+        }
+
+        guard cameraAuthStatus == .authorized else {
+            calibrationPhase = .failed(message: "カメラへのアクセスが許可されていません。システム設定から許可してください。")
+            return
+        }
+
+        if isPaused {
+            resume()
+        }
+        updateCaptureState()
+
+        calibrationTask = Task { [weak self] in
+            for remaining in stride(from: 3, through: 1, by: -1) {
+                guard let self, !Task.isCancelled else { return }
+                self.calibrationPhase = .countdown(secondsRemaining: remaining)
+                try? await Task.sleep(for: .seconds(1))
+            }
+            guard let self, !Task.isCancelled else { return }
+
+            self.calibrationRecorder.reset()
+            self.isCapturingCalibration = true
+            self.calibrationPhase = .capturing(collected: 0, target: self.targetCalibrationSamples)
+
+            self.captureTimeoutTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2.8))
+                guard let self, !Task.isCancelled, self.isCapturingCalibration else { return }
+                self.finalizeCalibration()
+            }
+        }
+    }
+
+    public func cancelCalibration() {
+        calibrationTask?.cancel()
+        captureTimeoutTask?.cancel()
+        isCapturingCalibration = false
+        calibrationRecorder.reset()
+        calibrationPhase = .idle
+    }
+
+    public func triggerTestAlert() {
+        testAlertTask?.cancel()
+        isTestAlertActive = true
+        alertController.show(issues: [.leaningForward], elapsed: settings.clampedGraceSeconds, isTestPreview: true)
+        testAlertTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3.5))
+            guard let self, !Task.isCancelled else { return }
+            self.isTestAlertActive = false
+            self.syncAlertOverlay()
+        }
+    }
+
+    public func resetTodayStats() {
+        statsStore.resetToday(now: Date())
+        stats = statsStore.stats
+    }
+
+    public func clearBaseline() {
+        baseline = nil
+        UserDefaults.standard.removeObject(forKey: Self.baselineKey)
+        evaluator.reset()
+        status = isPaused ? .paused : .uncalibrated
+        breakdown = .zero
+        syncAlertOverlay()
+    }
+
+    public static func formatDuration(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let secs = total % 60
+        if hours > 0 {
+            return "\(hours)時間\(minutes)分"
+        } else if minutes > 0 {
+            return "\(minutes)分\(secs)秒"
+        } else {
+            return "\(secs)秒"
+        }
+    }
+
+    // MARK: - Private
+
+    private func handleObservation(_ observation: PostureObservation) {
+        latestObservation = observation
+
+        if isCapturingCalibration {
+            calibrationRecorder.add(observation)
+            let count = calibrationRecorder.sampleCount
+            calibrationPhase = .capturing(collected: count, target: targetCalibrationSamples)
+            if count >= targetCalibrationSamples {
+                finalizeCalibration()
+            }
+            return
+        }
+
+        let result = evaluator.evaluate(
+            observation: observation,
+            baseline: baseline,
+            settings: settings,
+            isPaused: isPaused || isSystemSuspended
+        )
+
+        status = result.status
+        breakdown = result.breakdown
+
+        let delta: Double
+        if let lastTickDate {
+            delta = max(0.0, observation.timestamp.timeIntervalSince(lastTickDate))
+        } else {
+            delta = 1.0 / 3.0
+        }
+        lastTickDate = observation.timestamp
+
+        statsStore.recordTick(
+            status: result.status,
+            didTriggerNewAlert: result.didTriggerNewAlert,
+            deltaSeconds: delta,
+            now: observation.timestamp
+        )
+        stats = statsStore.stats
+
+        syncAlertOverlay()
+    }
+
+    private func finalizeCalibration() {
+        captureTimeoutTask?.cancel()
+        isCapturingCalibration = false
+
+        do {
+            let newBaseline = try calibrationRecorder.finalize(at: Date())
+            baseline = newBaseline
+            persistBaseline(newBaseline)
+            evaluator.reset()
+            lastTickDate = nil
+            status = .good
+            breakdown = .zero
+            calibrationPhase = .succeeded
+            syncAlertOverlay()
+
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2.0))
+                guard let self else { return }
+                if case .succeeded = self.calibrationPhase {
+                    self.calibrationPhase = .idle
+                }
+            }
+        } catch {
+            calibrationPhase = .failed(
+                message: "顔が十分に検出できませんでした。明るい場所で正面を向き、もう一度お試しください。"
+            )
+        }
+    }
+
+    private func syncAlertOverlay() {
+        if isTestAlertActive {
+            return
+        }
+        if !isPaused && !isSystemSuspended, case .alert(let issues, let elapsed) = status {
+            alertController.show(issues: issues, elapsed: elapsed, isTestPreview: false)
+        } else {
+            alertController.hide()
+        }
+    }
+
+    private func updatePauseCountdown() {
+        guard let until = pauseUntilDate else {
+            pauseRemainingSeconds = nil
+            return
+        }
+        let remaining = Int(ceil(until.timeIntervalSinceNow))
+        if remaining <= 0 {
+            resume()
+        } else {
+            pauseRemainingSeconds = remaining
+        }
+    }
+
+    private func updateCaptureState() {
+        isSystemSuspended = isScreenLocked || isSystemSleeping
+        let shouldRun = (cameraAuthStatus == .authorized) && !isPaused && !isSystemSuspended
+        if shouldRun {
+            captureService.start(cameraID: settings.selectedCameraID)
+        } else {
+            lastTickDate = nil
+            captureService.stop()
+            if !isTestAlertActive {
+                alertController.hide()
+            }
+        }
+    }
+
+    private func registerSystemObservers() {
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        let distCenter = DistributedNotificationCenter.default()
+
+        workspaceObservers.append(
+            wsCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    self?.isSystemSleeping = true
+                    self?.updateCaptureState()
+                }
+            }
+        )
+        workspaceObservers.append(
+            wsCenter.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    self?.isSystemSleeping = true
+                    self?.updateCaptureState()
+                }
+            }
+        )
+        workspaceObservers.append(
+            wsCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    self?.isSystemSleeping = false
+                    self?.evaluator.reset()
+                    self?.updateCaptureState()
+                }
+            }
+        )
+        workspaceObservers.append(
+            wsCenter.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    self?.isSystemSleeping = false
+                    self?.evaluator.reset()
+                    self?.updateCaptureState()
+                }
+            }
+        )
+
+        distributedObservers.append(
+            distCenter.addObserver(forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    self?.isScreenLocked = true
+                    self?.updateCaptureState()
+                }
+            }
+        )
+        distributedObservers.append(
+            distCenter.addObserver(forName: NSNotification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    self?.isScreenLocked = false
+                    self?.evaluator.reset()
+                    self?.updateCaptureState()
+                }
+            }
+        )
+    }
+
+    private func persistSettings() {
+        guard let data = try? JSONEncoder().encode(settings) else { return }
+        UserDefaults.standard.set(data, forKey: Self.settingsKey)
+    }
+
+    private static func loadSettings() -> PostureSettings? {
+        guard let data = UserDefaults.standard.data(forKey: Self.settingsKey) else { return nil }
+        return try? JSONDecoder().decode(PostureSettings.self, from: data)
+    }
+
+    private func persistBaseline(_ baseline: PostureBaseline) {
+        guard let data = try? JSONEncoder().encode(baseline) else { return }
+        UserDefaults.standard.set(data, forKey: Self.baselineKey)
+    }
+
+    private static func loadBaseline() -> PostureBaseline? {
+        guard let data = UserDefaults.standard.data(forKey: Self.baselineKey) else { return nil }
+        return try? JSONDecoder().decode(PostureBaseline.self, from: data)
+    }
+}

@@ -1,0 +1,286 @@
+import Foundation
+import PostureCore
+import XCTest
+
+final class PostureEvaluatorTests: XCTestCase {
+    private let baseTime = Date(timeIntervalSince1970: 1_700_000_000)
+
+    private var defaultBaseline: PostureBaseline {
+        PostureBaseline(
+            faceScale: 0.20,
+            faceCenterY: 0.60,
+            facePitchDeg: 0.0,
+            faceRollDeg: 0.0,
+            headToShoulderRatio: 0.80,
+            shoulderTiltDeg: 0.0,
+            calibratedAt: baseTime,
+            sampleCount: 5
+        )
+    }
+
+    private func makeObs(
+        offset: TimeInterval,
+        faceScale: Double? = 0.20,
+        faceCenterY: Double? = 0.60,
+        facePitchDeg: Double? = 0.0,
+        faceRollDeg: Double? = 0.0,
+        faceYawDeg: Double? = 0.0,
+        shoulderWidth: Double? = 0.35,
+        shoulderTiltDeg: Double? = 0.0,
+        headToShoulderRatio: Double? = 0.80
+    ) -> PostureObservation {
+        let faceBox = (faceScale != nil && faceCenterY != nil)
+            ? NormalizedRect(x: 0.4, y: faceCenterY! - faceScale! * 0.5, width: faceScale!, height: faceScale!)
+            : nil
+        return PostureObservation(
+            timestamp: baseTime.addingTimeInterval(offset),
+            faceBox: faceBox,
+            faceScale: faceScale,
+            faceCenterY: faceCenterY,
+            faceRollDeg: faceRollDeg,
+            facePitchDeg: facePitchDeg,
+            faceYawDeg: faceYawDeg,
+            shoulderMidY: shoulderWidth != nil ? 0.32 : nil,
+            shoulderWidth: shoulderWidth,
+            shoulderTiltDeg: shoulderTiltDeg,
+            headToShoulderRatio: headToShoulderRatio
+        )
+    }
+
+    func testGoodPostureStaysGood() {
+        var evaluator = PostureEvaluator(emaAlpha: 1.0)
+        let settings = PostureSettings(sensitivity: .medium, graceSeconds: 4.0)
+
+        for step in 0..<10 {
+            let result = evaluator.evaluate(
+                observation: makeObs(offset: Double(step) * 0.5, faceScale: 0.21, faceCenterY: 0.59),
+                baseline: defaultBaseline,
+                settings: settings,
+                isPaused: false
+            )
+            XCTAssertEqual(result.status, .good)
+            XCTAssertFalse(result.didTriggerNewAlert)
+        }
+    }
+
+    func testForwardLeanViaFaceScaleAndGracePeriod() {
+        var evaluator = PostureEvaluator(emaAlpha: 1.0)
+        let settings = PostureSettings(sensitivity: .medium, graceSeconds: 4.0)
+
+        // 25% larger face -> forward lean score > 1.0
+        let r0 = evaluator.evaluate(
+            observation: makeObs(offset: 0, faceScale: 0.25),
+            baseline: defaultBaseline,
+            settings: settings,
+            isPaused: false
+        )
+        XCTAssertEqual(r0.status, .warning(issues: [.leaningForward], elapsed: 0))
+        XCTAssertFalse(r0.didTriggerNewAlert)
+
+        let r2 = evaluator.evaluate(
+            observation: makeObs(offset: 2.0, faceScale: 0.25),
+            baseline: defaultBaseline,
+            settings: settings,
+            isPaused: false
+        )
+        XCTAssertEqual(r2.status, .warning(issues: [.leaningForward], elapsed: 2.0))
+        XCTAssertFalse(r2.didTriggerNewAlert)
+
+        let r4 = evaluator.evaluate(
+            observation: makeObs(offset: 4.0, faceScale: 0.25),
+            baseline: defaultBaseline,
+            settings: settings,
+            isPaused: false
+        )
+        XCTAssertEqual(r4.status, .alert(issues: [.leaningForward], elapsed: 4.0))
+        XCTAssertTrue(r4.didTriggerNewAlert)
+
+        // Subsequent tick in alert should not re-trigger didTriggerNewAlert
+        let r5 = evaluator.evaluate(
+            observation: makeObs(offset: 5.0, faceScale: 0.25),
+            baseline: defaultBaseline,
+            settings: settings,
+            isPaused: false
+        )
+        XCTAssertEqual(r5.status, .alert(issues: [.leaningForward], elapsed: 5.0))
+        XCTAssertFalse(r5.didTriggerNewAlert)
+    }
+
+    func testForwardLeanViaPitch() {
+        var evaluator = PostureEvaluator(emaAlpha: 1.0)
+        let settings = PostureSettings(sensitivity: .medium, graceSeconds: 3.0)
+
+        let r0 = evaluator.evaluate(
+            observation: makeObs(offset: 0, facePitchDeg: 18.0),
+            baseline: defaultBaseline,
+            settings: settings,
+            isPaused: false
+        )
+        XCTAssertEqual(r0.status.activeIssues, [.leaningForward])
+        XCTAssertGreaterThanOrEqual(r0.breakdown.forwardLeanScore, 1.0)
+    }
+
+    func testSlouchingViaFaceDropAndHeadShoulderRatio() {
+        var evaluator = PostureEvaluator(emaAlpha: 1.0)
+        let settings = PostureSettings(sensitivity: .medium, graceSeconds: 3.0)
+
+        // Normalized drop = (0.60 - 0.51) / 0.20 = 0.45 >= 0.35
+        let dropResult = evaluator.evaluate(
+            observation: makeObs(offset: 0, faceCenterY: 0.51),
+            baseline: defaultBaseline,
+            settings: settings,
+            isPaused: false
+        )
+        XCTAssertEqual(dropResult.status.activeIssues, [.slouching])
+        XCTAssertGreaterThanOrEqual(dropResult.breakdown.slouchScore, 1.0)
+
+        evaluator.reset()
+
+        // Ratio drop = 0.80 - 0.62 = 0.18 >= 0.14
+        let ratioResult = evaluator.evaluate(
+            observation: makeObs(offset: 1, headToShoulderRatio: 0.62),
+            baseline: defaultBaseline,
+            settings: settings,
+            isPaused: false
+        )
+        XCTAssertEqual(ratioResult.status.activeIssues, [.slouching])
+        XCTAssertGreaterThanOrEqual(ratioResult.breakdown.slouchScore, 1.0)
+    }
+
+    func testTiltViaRollAndShoulderTilt() {
+        var evaluator = PostureEvaluator(emaAlpha: 1.0)
+        let settings = PostureSettings(sensitivity: .medium, graceSeconds: 3.0)
+
+        let rollResult = evaluator.evaluate(
+            observation: makeObs(offset: 0, faceRollDeg: -15.0),
+            baseline: defaultBaseline,
+            settings: settings,
+            isPaused: false
+        )
+        XCTAssertEqual(rollResult.status.activeIssues, [.tilted])
+
+        evaluator.reset()
+
+        let shoulderResult = evaluator.evaluate(
+            observation: makeObs(offset: 1, shoulderTiltDeg: 13.0),
+            baseline: defaultBaseline,
+            settings: settings,
+            isPaused: false
+        )
+        XCTAssertEqual(shoulderResult.status.activeIssues, [.tilted])
+    }
+
+    func testHysteresisAndRecoveryHold() {
+        var evaluator = PostureEvaluator(emaAlpha: 1.0, recoveryScoreThreshold: 0.80, recoveryHoldSeconds: 0.8)
+        let settings = PostureSettings(sensitivity: .medium, graceSeconds: 2.0)
+
+        _ = evaluator.evaluate(observation: makeObs(offset: 0, faceScale: 0.25), baseline: defaultBaseline, settings: settings, isPaused: false)
+        let alert = evaluator.evaluate(observation: makeObs(offset: 2.0, faceScale: 0.25), baseline: defaultBaseline, settings: settings, isPaused: false)
+        XCTAssertTrue(alert.status.isAlert)
+
+        // Score = (1.162 - 1.0) / 0.18 = 0.90 (within hysteresis band 0.80...1.0) -> stays alert
+        let marginal = evaluator.evaluate(observation: makeObs(offset: 3.0, faceScale: 0.2324), baseline: defaultBaseline, settings: settings, isPaused: false)
+        XCTAssertTrue(marginal.status.isAlert)
+
+        // Drop well below 0.80, hold less than 0.8s -> still alert
+        let recovering = evaluator.evaluate(observation: makeObs(offset: 3.2, faceScale: 0.20), baseline: defaultBaseline, settings: settings, isPaused: false)
+        XCTAssertTrue(recovering.status.isAlert)
+
+        // After 0.8s held below 0.80 -> clears to .good
+        let recovered = evaluator.evaluate(observation: makeObs(offset: 4.1, faceScale: 0.20), baseline: defaultBaseline, settings: settings, isPaused: false)
+        XCTAssertEqual(recovered.status, .good)
+    }
+
+    func testSensitivityPresets() {
+        var lowEval = PostureEvaluator(emaAlpha: 1.0)
+        var highEval = PostureEvaluator(emaAlpha: 1.0)
+
+        // 15% face enlargement: threshold is 1.234 (low) vs 1.135 (high)
+        let obs = makeObs(offset: 0, faceScale: 0.23)
+
+        let lowRes = lowEval.evaluate(
+            observation: obs,
+            baseline: defaultBaseline,
+            settings: PostureSettings(sensitivity: .low),
+            isPaused: false
+        )
+        let highRes = highEval.evaluate(
+            observation: obs,
+            baseline: defaultBaseline,
+            settings: PostureSettings(sensitivity: .high),
+            isPaused: false
+        )
+
+        XCTAssertEqual(lowRes.status, .good)
+        XCTAssertEqual(highRes.status.activeIssues, [.leaningForward])
+    }
+
+    func testYawGuardRelaxesForwardLean() {
+        var evaluator = PostureEvaluator(emaAlpha: 1.0)
+        let settings = PostureSettings(sensitivity: .medium, graceSeconds: 3.0)
+
+        // 22% larger face while looking sideways (yaw = 42 deg). Threshold becomes 1.0 + 0.18 + 0.10 = 1.28.
+        let result = evaluator.evaluate(
+            observation: makeObs(offset: 0, faceScale: 0.244, faceYawDeg: 42.0),
+            baseline: defaultBaseline,
+            settings: settings,
+            isPaused: false
+        )
+        XCTAssertEqual(result.status, .good)
+        XCTAssertLessThan(result.breakdown.forwardLeanScore, 1.0)
+    }
+
+    func testDisabledDetectionCategoriesAreIgnored() {
+        var evaluator = PostureEvaluator(emaAlpha: 1.0)
+        let settings = PostureSettings(
+            sensitivity: .medium,
+            graceSeconds: 3.0,
+            detectForwardLean: false,
+            detectSlouching: false,
+            detectTilt: false
+        )
+
+        let result = evaluator.evaluate(
+            observation: makeObs(offset: 0, faceScale: 0.30, faceCenterY: 0.40, faceRollDeg: 25.0),
+            baseline: defaultBaseline,
+            settings: settings,
+            isPaused: false
+        )
+        XCTAssertEqual(result.status, .good)
+        XCTAssertEqual(result.breakdown, .zero)
+    }
+
+    func testAwayDetectionClearsAlertAndRecovers() {
+        var evaluator = PostureEvaluator(emaAlpha: 1.0, awayThresholdSeconds: 3.0)
+        let settings = PostureSettings(sensitivity: .medium, graceSeconds: 2.0)
+
+        _ = evaluator.evaluate(observation: makeObs(offset: 0, faceScale: 0.25), baseline: defaultBaseline, settings: settings, isPaused: false)
+        let alert = evaluator.evaluate(observation: makeObs(offset: 2.0, faceScale: 0.25), baseline: defaultBaseline, settings: settings, isPaused: false)
+        XCTAssertTrue(alert.status.isAlert)
+
+        let emptyObs1 = makeObs(offset: 3.0, faceScale: nil, faceCenterY: nil, shoulderWidth: nil)
+        let emptyObs2 = makeObs(offset: 6.1, faceScale: nil, faceCenterY: nil, shoulderWidth: nil)
+
+        // First missing frame starts away timer; does not immediately jump to away
+        let pendingAway = evaluator.evaluate(observation: emptyObs1, baseline: defaultBaseline, settings: settings, isPaused: false)
+        XCTAssertTrue(pendingAway.status.isAlert)
+
+        let awayResult = evaluator.evaluate(observation: emptyObs2, baseline: defaultBaseline, settings: settings, isPaused: false)
+        XCTAssertEqual(awayResult.status, .away)
+
+        // Returning with good posture resumes cleanly as .good
+        let returned = evaluator.evaluate(observation: makeObs(offset: 7.0), baseline: defaultBaseline, settings: settings, isPaused: false)
+        XCTAssertEqual(returned.status, .good)
+    }
+
+    func testPausedAndUncalibratedStates() {
+        var evaluator = PostureEvaluator(emaAlpha: 1.0)
+        let settings = PostureSettings()
+
+        let uncal = evaluator.evaluate(observation: makeObs(offset: 0), baseline: nil, settings: settings, isPaused: false)
+        XCTAssertEqual(uncal.status, .uncalibrated)
+
+        let paused = evaluator.evaluate(observation: makeObs(offset: 1), baseline: defaultBaseline, settings: settings, isPaused: true)
+        XCTAssertEqual(paused.status, .paused)
+    }
+}

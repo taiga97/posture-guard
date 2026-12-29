@@ -1,0 +1,302 @@
+import Foundation
+
+public struct NormalizedPoint: Codable, Equatable, Sendable {
+    public let x: Double
+    public let y: Double
+
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+}
+
+public struct NormalizedRect: Codable, Equatable, Sendable {
+    public let x: Double
+    public let y: Double
+    public let width: Double
+    public let height: Double
+
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+
+    public var midX: Double { x + width * 0.5 }
+    public var midY: Double { y + height * 0.5 }
+    public var maxX: Double { x + width }
+    public var maxY: Double { y + height }
+}
+
+public struct OverlayGeometry: Codable, Equatable, Sendable {
+    public let faceBox: NormalizedRect?
+    public let nose: NormalizedPoint?
+    public let neck: NormalizedPoint?
+    public let leftShoulder: NormalizedPoint?
+    public let rightShoulder: NormalizedPoint?
+
+    public init(
+        faceBox: NormalizedRect? = nil,
+        nose: NormalizedPoint? = nil,
+        neck: NormalizedPoint? = nil,
+        leftShoulder: NormalizedPoint? = nil,
+        rightShoulder: NormalizedPoint? = nil
+    ) {
+        self.faceBox = faceBox
+        self.nose = nose
+        self.neck = neck
+        self.leftShoulder = leftShoulder
+        self.rightShoulder = rightShoulder
+    }
+
+    public static let empty = OverlayGeometry()
+}
+
+/// 1フレーム分の姿勢解析スナップショット（Visionの左下原点・正規化座標）
+public struct PostureObservation: Equatable, Sendable {
+    public let timestamp: Date
+    public let faceBox: NormalizedRect?
+    public let faceScale: Double?
+    public let faceCenterY: Double?
+    public let faceRollDeg: Double?
+    /// 正の値が「下を向いている（うつむき）」
+    public let facePitchDeg: Double?
+    public let faceYawDeg: Double?
+    public let shoulderMidY: Double?
+    public let shoulderWidth: Double?
+    /// [-90, 90] 度に正規化した肩ラインの傾き
+    public let shoulderTiltDeg: Double?
+    /// (nose.y - shoulderMidY) / shoulderWidth
+    public let headToShoulderRatio: Double?
+    public let overlayPoints: OverlayGeometry
+
+    public var hasPresence: Bool {
+        faceBox != nil || shoulderWidth != nil
+    }
+
+    public init(
+        timestamp: Date,
+        faceBox: NormalizedRect? = nil,
+        faceScale: Double? = nil,
+        faceCenterY: Double? = nil,
+        faceRollDeg: Double? = nil,
+        facePitchDeg: Double? = nil,
+        faceYawDeg: Double? = nil,
+        shoulderMidY: Double? = nil,
+        shoulderWidth: Double? = nil,
+        shoulderTiltDeg: Double? = nil,
+        headToShoulderRatio: Double? = nil,
+        overlayPoints: OverlayGeometry = .empty
+    ) {
+        self.timestamp = timestamp
+        self.faceBox = faceBox
+        self.faceScale = faceScale
+        self.faceCenterY = faceCenterY
+        self.faceRollDeg = faceRollDeg
+        self.facePitchDeg = facePitchDeg
+        self.faceYawDeg = faceYawDeg
+        self.shoulderMidY = shoulderMidY
+        self.shoulderWidth = shoulderWidth
+        self.shoulderTiltDeg = shoulderTiltDeg
+        self.headToShoulderRatio = headToShoulderRatio
+        self.overlayPoints = overlayPoints
+    }
+}
+
+public struct PostureBaseline: Codable, Equatable, Sendable {
+    public let faceScale: Double
+    public let faceCenterY: Double
+    public let facePitchDeg: Double
+    public let faceRollDeg: Double
+    public let headToShoulderRatio: Double?
+    public let shoulderTiltDeg: Double?
+    public let calibratedAt: Date
+    public let sampleCount: Int
+
+    public init(
+        faceScale: Double,
+        faceCenterY: Double,
+        facePitchDeg: Double,
+        faceRollDeg: Double,
+        headToShoulderRatio: Double? = nil,
+        shoulderTiltDeg: Double? = nil,
+        calibratedAt: Date,
+        sampleCount: Int
+    ) {
+        self.faceScale = faceScale
+        self.faceCenterY = faceCenterY
+        self.facePitchDeg = facePitchDeg
+        self.faceRollDeg = faceRollDeg
+        self.headToShoulderRatio = headToShoulderRatio
+        self.shoulderTiltDeg = shoulderTiltDeg
+        self.calibratedAt = calibratedAt
+        self.sampleCount = sampleCount
+    }
+}
+
+public enum SensitivityPreset: String, Codable, CaseIterable, Identifiable, Sendable {
+    case low
+    case medium
+    case high
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .low: return "控えめ"
+        case .medium: return "標準"
+        case .high: return "厳しめ"
+        }
+    }
+
+    public var multiplier: Double {
+        switch self {
+        case .low: return 1.30
+        case .medium: return 1.00
+        case .high: return 0.75
+        }
+    }
+}
+
+public struct PostureSettings: Codable, Equatable, Sendable {
+    public var sensitivity: SensitivityPreset
+    public var graceSeconds: Double
+    public var detectForwardLean: Bool
+    public var detectSlouching: Bool
+    public var detectTilt: Bool
+    public var selectedCameraID: String?
+
+    public static let minGraceSeconds: Double = 2.0
+    public static let maxGraceSeconds: Double = 15.0
+
+    public var clampedGraceSeconds: Double {
+        min(max(graceSeconds, Self.minGraceSeconds), Self.maxGraceSeconds)
+    }
+
+    public init(
+        sensitivity: SensitivityPreset = .medium,
+        graceSeconds: Double = 4.0,
+        detectForwardLean: Bool = true,
+        detectSlouching: Bool = true,
+        detectTilt: Bool = true,
+        selectedCameraID: String? = nil
+    ) {
+        self.sensitivity = sensitivity
+        self.graceSeconds = graceSeconds
+        self.detectForwardLean = detectForwardLean
+        self.detectSlouching = detectSlouching
+        self.detectTilt = detectTilt
+        self.selectedCameraID = selectedCameraID
+    }
+}
+
+public enum PostureIssueKind: String, Codable, Hashable, CaseIterable, Identifiable, Sendable {
+    case leaningForward
+    case slouching
+    case tilted
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .leaningForward: return "前屈み"
+        case .slouching: return "猫背"
+        case .tilted: return "首・肩の傾き"
+        }
+    }
+
+    public var alertTitle: String {
+        switch self {
+        case .leaningForward: return "前屈みになっています"
+        case .slouching: return "猫背になっています"
+        case .tilted: return "首や肩が傾いています"
+        }
+    }
+
+    public var hint: String {
+        switch self {
+        case .leaningForward: return "画面から少し離れて背筋を伸ばしましょう"
+        case .slouching: return "頭を起こし、肩を軽く後ろに引きましょう"
+        case .tilted: return "顔と肩のラインを水平に戻しましょう"
+        }
+    }
+
+    public var symbolName: String {
+        switch self {
+        case .leaningForward: return "arrow.forward.circle.fill"
+        case .slouching: return "arrow.down.circle.fill"
+        case .tilted: return "rotate.right.fill"
+        }
+    }
+}
+
+/// UI表示用の正規化スコア（1.0以上でしきい値超過）
+public struct PostureMetricsBreakdown: Equatable, Sendable {
+    public let forwardLeanScore: Double
+    public let slouchScore: Double
+    public let tiltScore: Double
+
+    public static let zero = PostureMetricsBreakdown(
+        forwardLeanScore: 0,
+        slouchScore: 0,
+        tiltScore: 0
+    )
+
+    public init(
+        forwardLeanScore: Double,
+        slouchScore: Double,
+        tiltScore: Double
+    ) {
+        self.forwardLeanScore = forwardLeanScore
+        self.slouchScore = slouchScore
+        self.tiltScore = tiltScore
+    }
+
+    public func score(for kind: PostureIssueKind) -> Double {
+        switch kind {
+        case .leaningForward: return forwardLeanScore
+        case .slouching: return slouchScore
+        case .tilted: return tiltScore
+        }
+    }
+}
+
+public enum PostureStatus: Equatable, Sendable {
+    case uncalibrated
+    case paused
+    case away
+    case good
+    case warning(issues: [PostureIssueKind], elapsed: TimeInterval)
+    case alert(issues: [PostureIssueKind], elapsed: TimeInterval)
+
+    public var isAlert: Bool {
+        if case .alert = self { return true }
+        return false
+    }
+
+    public var activeIssues: [PostureIssueKind] {
+        switch self {
+        case .warning(let issues, _), .alert(let issues, _):
+            return issues
+        default:
+            return []
+        }
+    }
+}
+
+public struct EvaluationResult: Equatable, Sendable {
+    public let status: PostureStatus
+    public let breakdown: PostureMetricsBreakdown
+    public let didTriggerNewAlert: Bool
+
+    public init(
+        status: PostureStatus,
+        breakdown: PostureMetricsBreakdown,
+        didTriggerNewAlert: Bool
+    ) {
+        self.status = status
+        self.breakdown = breakdown
+        self.didTriggerNewAlert = didTriggerNewAlert
+    }
+}
