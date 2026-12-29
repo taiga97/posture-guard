@@ -24,6 +24,12 @@ cd /Users/taiga97/workspace/dev/posture-guard
 open dist/PostureGuard.app
 ```
 
+デスクトップにダブルクリック用の起動・停止ボタンを配置するには以下を実行します（`~/Desktop/PostureGuard-起動.app`・`PostureGuard-停止.app` を作成）：
+
+```bash
+./scripts/install-desktop-buttons.sh
+```
+
 > **ヒント**：再ビルド後もmacOSのカメラ許可を維持したい場合は、ご自身のローカル開発証明書を指定してビルドできます。
 > ```bash
 > CODESIGN_IDENTITY="Apple Development: ..." ./scripts/build-app.sh
