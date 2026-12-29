@@ -133,6 +133,7 @@ public struct CalibrationPreviewWindow: View {
         .frame(minWidth: 790, minHeight: 500)
         .onAppear {
             model.refreshCameraStatus()
+            model.refreshLaunchAtLoginStatus()
         }
     }
 
@@ -543,13 +544,59 @@ public struct CalibrationPreviewWindow: View {
                     .padding(6)
                 }
 
-                GroupBox("アプリの表示") {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Toggle("Dock と Command+Tab に表示", isOn: $model.settings.showInDock)
+                GroupBox("アプリの表示・起動") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Toggle("Dock と Command+Tab に表示", isOn: $model.settings.showInDock)
+                                .toggleStyle(.checkbox)
+                            Text("オフにするとメニューバー常駐のみになります。macOSの仕様上、DockとCommand+Tabの表示は連動します。")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Divider()
+                            .padding(.vertical, 2)
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Toggle("Mac 起動時に自動で実行", isOn: Binding(
+                                get: { model.isLaunchAtLoginEnabled },
+                                set: { model.setLaunchAtLogin($0) }
+                            ))
                             .toggleStyle(.checkbox)
-                        Text("オフにするとメニューバー常駐のみになります。macOSの仕様上、DockとCommand+Tabの表示は連動します。")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
+                            .disabled(model.launchAtLoginStatus == .unavailable)
+
+                            if model.launchAtLoginStatus == .requiresApproval {
+                                Text("システム設定の「ログイン項目」で許可すると有効になります。")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.orange)
+                                Button("ログイン項目を開く") {
+                                    model.openLoginItemsSettings()
+                                }
+                                .controlSize(.small)
+                            } else if model.launchAtLoginStatus == .unavailable {
+                                Text("アプリ（/Applications/PostureRadar.app）として起動しているときに設定できます。")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.secondary)
+                            } else if model.launchAtLoginStatus == .enabled {
+                                Text("次回 Mac にログインすると自動で姿勢監視を開始します（登録済みなら裏で静かに起動します）。")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text("オンにすると Mac の起動時に自動で立ち上がります。")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            if let launchAtLoginError = model.launchAtLoginError {
+                                Text(launchAtLoginError)
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.orange)
+                                Button("ログイン項目を開く") {
+                                    model.openLoginItemsSettings()
+                                }
+                                .controlSize(.small)
+                            }
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(6)

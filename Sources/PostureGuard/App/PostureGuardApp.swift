@@ -18,8 +18,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.applyActivationPolicy(showInDock: show, preserveWindowFocus: true)
         }
         applyActivationPolicy(showInDock: model.settings.showInDock, preserveWindowFocus: false)
+        model.refreshLaunchAtLoginStatus()
         model.startLifecycleIfNeeded()
-        previewWindowController.showAndFocus()
+        if !(wasLaunchedAtLogin && model.baseline != nil) {
+            previewWindowController.showAndFocus()
+        }
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        PostureAppModel.shared.refreshLaunchAtLoginStatus()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -29,6 +36,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+
+    private var wasLaunchedAtLogin: Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent,
+              event.eventID == kAEOpenApplication,
+              let propData = event.paramDescriptor(forKeyword: keyAEPropData) else {
+            return false
+        }
+        return propData.enumCodeValue == keyAELaunchedAsLogInItem
     }
 
     private func applyActivationPolicy(showInDock: Bool, preserveWindowFocus: Bool) {

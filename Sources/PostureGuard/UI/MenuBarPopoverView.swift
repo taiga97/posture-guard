@@ -53,6 +53,9 @@ public struct MenuBarPopoverView: View {
         }
         .padding(14)
         .frame(width: 320)
+        .onAppear {
+            model.refreshLaunchAtLoginStatus()
+        }
     }
 
     private var headerSection: some View {
@@ -401,6 +404,22 @@ public struct MenuBarPopoverView: View {
                 .toggleStyle(.checkbox)
                 .font(.system(size: 11))
                 .controlSize(.small)
+
+            Toggle("Mac 起動時に自動で実行", isOn: Binding(
+                get: { model.isLaunchAtLoginEnabled },
+                set: { model.setLaunchAtLogin($0) }
+            ))
+            .toggleStyle(.checkbox)
+            .font(.system(size: 11))
+            .controlSize(.small)
+            .disabled(model.launchAtLoginStatus == .unavailable)
+
+            if model.launchAtLoginStatus == .requiresApproval || model.launchAtLoginError != nil {
+                Button("ログイン項目を開く") {
+                    model.openLoginItemsSettings()
+                }
+                .controlSize(.mini)
+            }
 
             VStack(spacing: 5) {
                 HStack {

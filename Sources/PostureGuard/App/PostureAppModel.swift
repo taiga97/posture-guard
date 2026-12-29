@@ -65,7 +65,14 @@ public final class PostureAppModel: ObservableObject {
     @Published public private(set) var calibrationPhase: CalibrationPhase = .idle
     @Published public private(set) var lastError: String?
     @Published public private(set) var isTestAlertActive: Bool = false
+    @Published public private(set) var launchAtLoginStatus: LaunchAtLoginStatus = .disabled
+    @Published public private(set) var launchAtLoginError: String?
 
+    public var isLaunchAtLoginEnabled: Bool {
+        launchAtLoginStatus == .enabled
+    }
+
+    private let launchAtLoginService = LaunchAtLoginService()
     private var evaluator = PostureEvaluator()
     private var wellnessTracker = WellnessReminderTracker()
     private var calibrationRecorder = CalibrationRecorder(minSamples: 4)
@@ -171,6 +178,7 @@ public final class PostureAppModel: ObservableObject {
         self.stats = self.statsStore.stats
         self.cameraAuthStatus = CameraCaptureService.authorizationStatus()
         self.availableCameras = CameraCaptureService.availableCameras()
+        self.launchAtLoginStatus = self.launchAtLoginService.currentStatus()
 
         self.captureService = CameraCaptureService(
             targetFPS: 3.0,
@@ -227,6 +235,27 @@ public final class PostureAppModel: ObservableObject {
 
     public func openPreviewWindow() {
         onOpenPreviewWindow?()
+    }
+
+    public func refreshLaunchAtLoginStatus() {
+        launchAtLoginStatus = launchAtLoginService.currentStatus()
+        if launchAtLoginStatus == .enabled {
+            launchAtLoginError = nil
+        }
+    }
+
+    public func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            launchAtLoginStatus = try launchAtLoginService.setEnabled(enabled)
+            launchAtLoginError = nil
+        } catch {
+            launchAtLoginStatus = launchAtLoginService.currentStatus()
+            launchAtLoginError = "自動起動の変更に失敗しました（\(error.localizedDescription)）。システム設定の「ログイン項目」から変更してください。"
+        }
+    }
+
+    public func openLoginItemsSettings() {
+        launchAtLoginService.openSystemSettings()
     }
 
     public func setPreviewWindowVisible(_ visible: Bool) {
