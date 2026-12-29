@@ -1,6 +1,6 @@
-# Posture Guard
+# 猫背レーダー（Posture Radar）
 
-Mac のカメラで作業中の姿勢を完全ローカルで分析し、**前屈み・猫背・首や肩の傾き・頬杖**が続いたときにフローティングアラートで知らせる、macOS メニューバー常駐アプリです。
+Mac のカメラで作業中の姿勢を完全ローカルで分析し、**前屈み・猫背・首や肩の傾き・頬杖**が続いたときにフローティングアラートで知らせる、macOS 姿勢改善アプリです（日本語表示名：`猫背レーダー`／英語名：`Posture Radar`、旧称：`Posture Guard`）。
 
 ## 主な機能
 
@@ -19,6 +19,9 @@ Mac のカメラで作業中の姿勢を完全ローカルで分析し、**前�
 - **アラートのカスタマイズ & ワンクリック操作**
   - 目立たせ方（さりげない／くっきり強調／画面の縁も光らせる）、大きさ（4段階）、表示場所（4か所）、色（7色）、通知音（ON/OFF）
   - アラート画面から **「厳しく／緩く（±15%）」**（許容幅調整）・**「姿勢を再登録」**・**「N分停止（既定 10分）」**・**「一時停止」** を 1 クリックで操作
+- **表示・自動起動の切り替え**
+  - **Dock・`Command + Tab` 表示の切り替え**（既定 ON。オフにすると画面右上のメニューバー常駐のみになります）
+  - **Mac 起動時の自動実行（ログイン項目）の ON/OFF 切り替え**（良い姿勢を登録済みならログイン時は裏で静かに監視開始）
 - **完全ローカル・省電力設計**
   - Apple Vision で 1 秒に 3 回だけ解析し、フレームは即座に破棄します（外部送信・録画保存なし）
   - 離席・画面ロック・スリープ時は自動で停止します
@@ -31,8 +34,8 @@ Mac のカメラで作業中の姿勢を完全ローカルで分析し、**前�
 
 ## インストール
 
-1. [Releases](https://github.com/taiga97/posture-guard/releases) から最新の `PostureGuard-v0.1.1-arm64.dmg` をダウンロードします。
-2. DMG を開き、`PostureGuard.app` を **Applications（アプリケーション）** フォルダへドラッグします。
+1. [Releases](https://github.com/taiga97/posture-guard/releases) から最新の `PostureRadar-v0.2.0-arm64.dmg` をダウンロードします。
+2. DMG を開き、`PostureRadar.app`（日本語環境では Finder / Dock 上で **猫背レーダー** と表示されます）を **Applications（アプリケーション）** フォルダへドラッグします。
 3. 初回起動時は下記のセキュリティ解除手順を行ってください。
 
 ### 初回起動時に「開発元を確認できない」と表示された場合
@@ -40,13 +43,13 @@ Mac のカメラで作業中の姿勢を完全ローカルで分析し、**前�
 本アプリは Apple の公証（Notarization）なしの無料配布版（ad-hoc 署名）です。初回のみ以下のいずれかの方法で起動できます。
 
 - **GUI で開く（おすすめ）**
-  1. `PostureGuard.app` を一度開いて警告を閉じる
+  1. `猫背レーダー`（`PostureRadar.app`）を一度開いて警告を閉じる
   2. **システム設定 → プライバシーとセキュリティ** を開く
-  3. 「“PostureGuard.app” は検証されませんでした」の横にある **「このまま開く」** をクリック
+  3. 「“PostureRadar.app” は検証されませんでした」の横にある **「このまま開く」** をクリック
 - **ターミナルで解除して開く**
   ```bash
-  xattr -cr /Applications/PostureGuard.app
-  open /Applications/PostureGuard.app
+  xattr -cr /Applications/PostureRadar.app
+  open /Applications/PostureRadar.app
   ```
 
 ## 使い方
@@ -54,7 +57,7 @@ Mac のカメラで作業中の姿勢を完全ローカルで分析し、**前�
 1. アプリを起動すると、プレビュー & 設定画面が開き、メニューバー（画面右上）にアイコンが常駐します。
 2. 初回起動時のダイアログでカメラへのアクセスを **許可** します。
 3. 背筋を伸ばして正面を向いた状態で **「良い姿勢を登録」** をクリックすると、基準を記憶して監視が始まります。
-4. ウィンドウを閉じてもメニューバーから監視が続きます。再び開くときはメニューバーアイコン、またはアプリを再起動してください。
+4. ウィンドウを閉じてもバックグラウンドで監視が続きます。再び開くときは Dock のアイコン、メニューバーアイコン、またはアプリの再起動で表示できます。
 
 ## プライバシー
 
@@ -73,15 +76,15 @@ cd posture-guard
 # テスト実行
 swift test
 
-# アプリ本体をビルド（dist/PostureGuard.app）
+# アプリ本体をビルド（dist/PostureRadar.app）
 ./scripts/build-app.sh
-open dist/PostureGuard.app
+open dist/PostureRadar.app
 
-# 配布用 DMG を作成（dist/PostureGuard-v0.1.1-arm64.dmg）
+# 配布用 DMG を作成（dist/PostureRadar-v0.2.0-arm64.dmg）
 ./scripts/create-dmg.sh
 ```
 
-デスクトップに起動・停止ボタン（`~/Desktop/PostureGuard-起動.app` / `PostureGuard-停止.app`）を配置したい場合：
+デスクトップに起動・停止ボタン（`~/Desktop/猫背レーダー-起動.app` / `猫背レーダー-停止.app`）を配置したい場合：
 
 ```bash
 ./scripts/install-desktop-buttons.sh
