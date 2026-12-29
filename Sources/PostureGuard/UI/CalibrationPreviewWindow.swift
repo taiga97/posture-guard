@@ -334,6 +334,44 @@ public struct CalibrationPreviewWindow: View {
                             }
                         }
 
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text("色")
+                                    .font(.system(size: 12))
+                                Spacer()
+                                Text(model.settings.alertColor.displayName)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                            }
+                            HStack(spacing: 8) {
+                                ForEach(AlertColorPreset.allCases) { preset in
+                                    let selected = model.settings.alertColor == preset
+                                    Button {
+                                        model.settings.alertColor = preset
+                                    } label: {
+                                        ZStack {
+                                            Circle()
+                                                .fill(preset.accentColor)
+                                                .frame(width: 24, height: 24)
+                                            if selected {
+                                                Image(systemName: "checkmark")
+                                                    .font(.system(size: 10, weight: .bold))
+                                                    .foregroundStyle(preset.vividForegroundColor)
+                                            }
+                                        }
+                                        .padding(2)
+                                        .overlay(
+                                            Circle()
+                                                .strokeBorder(selected ? Color.primary.opacity(0.65) : Color.clear, lineWidth: 1.5)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help(preset.displayName)
+                                    .accessibilityLabel(preset.displayName)
+                                }
+                            }
+                        }
+
                         Toggle("アラート時に音を鳴らす", isOn: $model.settings.alertSoundEnabled)
 
                         Button {

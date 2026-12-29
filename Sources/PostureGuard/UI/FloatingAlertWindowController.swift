@@ -2,19 +2,91 @@ import AppKit
 import PostureCore
 import SwiftUI
 
+public extension AlertColorPreset {
+    var accentColor: Color {
+        switch self {
+        case .red: return Color(red: 0.94, green: 0.25, blue: 0.22)
+        case .orange: return Color(red: 0.96, green: 0.46, blue: 0.14)
+        case .yellow: return Color(red: 0.96, green: 0.78, blue: 0.12)
+        case .green: return Color(red: 0.14, green: 0.70, blue: 0.40)
+        case .blue: return Color(red: 0.16, green: 0.50, blue: 0.94)
+        case .purple: return Color(red: 0.58, green: 0.30, blue: 0.92)
+        case .pink: return Color(red: 0.92, green: 0.28, blue: 0.58)
+        }
+    }
+
+    var vividGradientColors: [Color] {
+        switch self {
+        case .red:
+            return [Color(red: 0.92, green: 0.20, blue: 0.20), Color(red: 0.84, green: 0.32, blue: 0.14)]
+        case .orange:
+            return [Color(red: 0.96, green: 0.42, blue: 0.12), Color(red: 0.90, green: 0.28, blue: 0.14)]
+        case .yellow:
+            return [Color(red: 0.99, green: 0.84, blue: 0.18), Color(red: 0.96, green: 0.70, blue: 0.08)]
+        case .green:
+            return [Color(red: 0.12, green: 0.72, blue: 0.42), Color(red: 0.06, green: 0.54, blue: 0.36)]
+        case .blue:
+            return [Color(red: 0.14, green: 0.50, blue: 0.96), Color(red: 0.12, green: 0.34, blue: 0.84)]
+        case .purple:
+            return [Color(red: 0.60, green: 0.28, blue: 0.94), Color(red: 0.42, green: 0.18, blue: 0.82)]
+        case .pink:
+            return [Color(red: 0.94, green: 0.26, blue: 0.58), Color(red: 0.80, green: 0.16, blue: 0.48)]
+        }
+    }
+
+    var vividForegroundColor: Color {
+        switch self {
+        case .yellow:
+            return Color(red: 0.14, green: 0.11, blue: 0.04)
+        default:
+            return .white
+        }
+    }
+
+    var vividSecondaryForegroundColor: Color {
+        switch self {
+        case .yellow:
+            return Color(red: 0.20, green: 0.16, blue: 0.06).opacity(0.86)
+        default:
+            return Color.white.opacity(0.92)
+        }
+    }
+
+    var vividBadgeBackground: Color {
+        switch self {
+        case .yellow:
+            return Color(red: 0.14, green: 0.11, blue: 0.04).opacity(0.14)
+        default:
+            return Color.white.opacity(0.22)
+        }
+    }
+
+    var vividBorderColor: Color {
+        switch self {
+        case .yellow:
+            return Color(red: 0.28, green: 0.22, blue: 0.06).opacity(0.42)
+        default:
+            return Color.white.opacity(0.72)
+        }
+    }
+}
+
 public struct AlertPresentationOptions: Equatable, Sendable {
     public let position: AlertPosition
     public let size: AlertSizePreset
     public let style: AlertStyle
+    public let color: AlertColorPreset
 
     public init(
         position: AlertPosition = .topCenter,
         size: AlertSizePreset = .standard,
-        style: AlertStyle = .subtle
+        style: AlertStyle = .subtle,
+        color: AlertColorPreset = .red
     ) {
         self.position = position
         self.size = size
         self.style = style
+        self.color = color
     }
 }
 
@@ -128,8 +200,12 @@ private struct FloatingAlertView: View {
         payload.options.style == .vivid || payload.options.style == .screenGlow
     }
 
+    private var colorPreset: AlertColorPreset {
+        payload.options.color
+    }
+
     private var accentColor: Color {
-        payload.isTestPreview ? Color.orange : Color(red: 0.96, green: 0.34, blue: 0.22)
+        colorPreset.accentColor
     }
 
     private var secondarySummary: String? {
@@ -141,42 +217,42 @@ private struct FloatingAlertView: View {
         HStack(spacing: metrics.spacing) {
             ZStack {
                 Circle()
-                    .fill(isVivid ? Color.white.opacity(0.24) : accentColor.opacity(0.20))
+                    .fill(isVivid ? colorPreset.vividBadgeBackground : accentColor.opacity(0.20))
                     .frame(width: metrics.iconCircle, height: metrics.iconCircle)
                 Image(systemName: primaryIssue.symbolName)
                     .font(.system(size: metrics.iconFont, weight: .bold))
-                    .foregroundStyle(isVivid ? Color.white : accentColor)
+                    .foregroundStyle(isVivid ? colorPreset.vividForegroundColor : accentColor)
             }
 
             VStack(alignment: .leading, spacing: payload.options.size == .extraLarge ? 4 : 2) {
                 HStack(spacing: 6) {
                     Text(payload.isTestPreview ? "テスト表示: \(primaryIssue.alertTitle)" : primaryIssue.alertTitle)
                         .font(.system(size: metrics.titleFont, weight: .bold))
-                        .foregroundStyle(isVivid ? Color.white : Color.primary)
+                        .foregroundStyle(isVivid ? colorPreset.vividForegroundColor : Color.primary)
                         .lineLimit(1)
 
                     if let secondarySummary {
                         Text(secondarySummary)
                             .font(.system(size: metrics.secondaryFont, weight: .medium))
-                            .foregroundStyle(isVivid ? Color.white.opacity(0.9) : Color.secondary)
+                            .foregroundStyle(isVivid ? colorPreset.vividSecondaryForegroundColor : Color.secondary)
                             .lineLimit(1)
                     }
                 }
                 Text(primaryIssue.hint)
                     .font(.system(size: metrics.hintFont, weight: isVivid ? .medium : .regular))
-                    .foregroundStyle(isVivid ? Color.white.opacity(0.92) : Color.secondary)
+                    .foregroundStyle(isVivid ? colorPreset.vividSecondaryForegroundColor : Color.secondary)
             }
 
             Spacer(minLength: 8)
 
             Text(payload.isTestPreview ? "プレビュー" : "\(Int(payload.elapsedSeconds.rounded()))秒継続")
                 .font(.system(size: metrics.badgeFont, weight: .bold).monospacedDigit())
-                .foregroundStyle(isVivid ? Color.white : accentColor)
+                .foregroundStyle(isVivid ? colorPreset.vividForegroundColor : accentColor)
                 .padding(.horizontal, metrics.badgePadH)
                 .padding(.vertical, metrics.badgePadV)
                 .background(
                     Capsule()
-                        .fill(isVivid ? Color.white.opacity(0.22) : accentColor.opacity(0.14))
+                        .fill(isVivid ? colorPreset.vividBadgeBackground : accentColor.opacity(0.14))
                 )
         }
         .padding(.horizontal, metrics.padH)
@@ -206,9 +282,7 @@ private struct FloatingAlertView: View {
         if isVivid {
             shape.fill(
                 LinearGradient(
-                    colors: payload.isTestPreview
-                        ? [Color(red: 0.96, green: 0.36, blue: 0.16), Color(red: 0.88, green: 0.22, blue: 0.18)]
-                        : [Color(red: 0.92, green: 0.20, blue: 0.20), Color(red: 0.86, green: 0.36, blue: 0.14)],
+                    colors: colorPreset.vividGradientColors,
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -222,9 +296,9 @@ private struct FloatingAlertView: View {
     private var cardBorder: some View {
         let shape = RoundedRectangle(cornerRadius: metrics.cornerRadius, style: .continuous)
         if isVivid {
-            shape.strokeBorder(Color.white.opacity(0.72), lineWidth: 2.2)
+            shape.strokeBorder(colorPreset.vividBorderColor, lineWidth: 2.2)
         } else {
-            shape.strokeBorder(accentColor.opacity(0.45), lineWidth: 1.2)
+            shape.strokeBorder(accentColor.opacity(0.55), lineWidth: 1.4)
         }
     }
 
@@ -243,13 +317,11 @@ private struct FloatingAlertView: View {
 }
 
 private struct ScreenEdgeGlowView: View {
-    let isTestPreview: Bool
+    let color: AlertColorPreset
     @State private var glowBright = false
 
     private var edgeColor: Color {
-        isTestPreview
-            ? Color(red: 1.0, green: 0.42, blue: 0.14)
-            : Color(red: 0.96, green: 0.22, blue: 0.18)
+        color.accentColor
     }
 
     var body: some View {
@@ -351,7 +423,7 @@ public final class FloatingAlertWindowController {
         position(panel: panel, options: options)
 
         if options.style == .screenGlow {
-            showEdgeGlow(isTestPreview: isTestPreview)
+            showEdgeGlow(color: options.color)
         } else {
             hideEdgeGlowImmediately()
         }
@@ -399,8 +471,8 @@ public final class FloatingAlertWindowController {
         }
     }
 
-    private func showEdgeGlow(isTestPreview: Bool) {
-        let glowView = ScreenEdgeGlowView(isTestPreview: isTestPreview)
+    private func showEdgeGlow(color: AlertColorPreset) {
+        let glowView = ScreenEdgeGlowView(color: color)
         if let edgeGlowHostingView {
             edgeGlowHostingView.rootView = glowView
         } else {

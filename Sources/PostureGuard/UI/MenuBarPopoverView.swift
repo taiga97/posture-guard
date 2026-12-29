@@ -369,6 +369,38 @@ public struct MenuBarPopoverView: View {
                     .controlSize(.small)
                     .fixedSize()
                 }
+
+                HStack(spacing: 6) {
+                    Text("色")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    ForEach(AlertColorPreset.allCases) { preset in
+                        let selected = model.settings.alertColor == preset
+                        Button {
+                            model.settings.alertColor = preset
+                        } label: {
+                            ZStack {
+                                Circle()
+                                    .fill(preset.accentColor)
+                                    .frame(width: 18, height: 18)
+                                if selected {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 8, weight: .bold))
+                                        .foregroundStyle(preset.vividForegroundColor)
+                                }
+                            }
+                            .padding(1.5)
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(selected ? Color.primary.opacity(0.65) : Color.clear, lineWidth: 1.2)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .help(preset.displayName)
+                        .accessibilityLabel(preset.displayName)
+                    }
+                }
             }
         }
     }

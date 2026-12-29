@@ -14,6 +14,7 @@ final class SettingsTests: XCTestCase {
             alertPosition: .center,
             alertSize: .extraLarge,
             alertStyle: .screenGlow,
+            alertColor: .purple,
             alertSoundEnabled: true
         )
 
@@ -45,6 +46,7 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(decoded.alertPosition, .topCenter)
         XCTAssertEqual(decoded.alertSize, .standard)
         XCTAssertEqual(decoded.alertStyle, .subtle)
+        XCTAssertEqual(decoded.alertColor, .red)
         XCTAssertFalse(decoded.alertSoundEnabled)
     }
 }

@@ -42,7 +42,8 @@ public final class PostureAppModel: ObservableObject {
             }
             if settings.alertPosition != oldValue.alertPosition
                 || settings.alertSize != oldValue.alertSize
-                || settings.alertStyle != oldValue.alertStyle {
+                || settings.alertStyle != oldValue.alertStyle
+                || settings.alertColor != oldValue.alertColor {
                 refreshVisibleAlert()
             }
         }
@@ -341,7 +342,8 @@ public final class PostureAppModel: ObservableObject {
         AlertPresentationOptions(
             position: settings.alertPosition,
             size: settings.alertSize,
-            style: settings.alertStyle
+            style: settings.alertStyle,
+            color: settings.alertColor
         )
     }
 

@@ -211,6 +211,30 @@ public enum AlertStyle: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
+public enum AlertColorPreset: String, Codable, CaseIterable, Identifiable, Sendable {
+    case red
+    case orange
+    case yellow
+    case green
+    case blue
+    case purple
+    case pink
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .red: return "レッド"
+        case .orange: return "オレンジ"
+        case .yellow: return "イエロー"
+        case .green: return "グリーン"
+        case .blue: return "ブルー"
+        case .purple: return "パープル"
+        case .pink: return "ピンク"
+        }
+    }
+}
+
 public struct PostureSettings: Codable, Equatable, Sendable {
     public var sensitivity: SensitivityPreset
     public var graceSeconds: Double
@@ -221,6 +245,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
     public var alertPosition: AlertPosition
     public var alertSize: AlertSizePreset
     public var alertStyle: AlertStyle
+    public var alertColor: AlertColorPreset
     public var alertSoundEnabled: Bool
 
     public static let minGraceSeconds: Double = 2.0
@@ -240,6 +265,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         alertPosition: AlertPosition = .topCenter,
         alertSize: AlertSizePreset = .standard,
         alertStyle: AlertStyle = .subtle,
+        alertColor: AlertColorPreset = .red,
         alertSoundEnabled: Bool = false
     ) {
         self.sensitivity = sensitivity
@@ -251,6 +277,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         self.alertPosition = alertPosition
         self.alertSize = alertSize
         self.alertStyle = alertStyle
+        self.alertColor = alertColor
         self.alertSoundEnabled = alertSoundEnabled
     }
 
@@ -264,6 +291,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         case alertPosition
         case alertSize
         case alertStyle
+        case alertColor
         case alertSoundEnabled
     }
 
@@ -278,6 +306,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         self.alertPosition = try container.decodeIfPresent(AlertPosition.self, forKey: .alertPosition) ?? .topCenter
         self.alertSize = try container.decodeIfPresent(AlertSizePreset.self, forKey: .alertSize) ?? .standard
         self.alertStyle = try container.decodeIfPresent(AlertStyle.self, forKey: .alertStyle) ?? .subtle
+        self.alertColor = try container.decodeIfPresent(AlertColorPreset.self, forKey: .alertColor) ?? .red
         self.alertSoundEnabled = try container.decodeIfPresent(Bool.self, forKey: .alertSoundEnabled) ?? false
     }
 }
