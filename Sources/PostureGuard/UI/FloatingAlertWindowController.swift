@@ -95,9 +95,13 @@ private final class NonActivatingPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+public enum AlertBannerContent: Equatable, Sendable {
+    case posture(issues: [PostureIssueKind], elapsed: TimeInterval)
+    case wellness(reminder: WellnessReminder, remainingSeconds: TimeInterval)
+}
+
 private struct FloatingAlertPayload: Equatable {
-    let issues: [PostureIssueKind]
-    let elapsedSeconds: TimeInterval
+    let content: AlertBannerContent
     let options: AlertPresentationOptions
     let isTestPreview: Bool
 }
@@ -188,8 +192,61 @@ private struct FloatingAlertView: View {
     let payload: FloatingAlertPayload
     @State private var pulseExpanded = false
 
-    private var primaryIssue: PostureIssueKind {
-        payload.issues.first ?? .leaningForward
+    private var symbolName: String {
+        switch payload.content {
+        case .posture(let issues, _):
+            return (issues.first ?? .leaningForward).symbolName
+        case .wellness(let reminder, _):
+            return reminder.kind.symbolName
+        }
+    }
+
+    private var titleText: String {
+        let rawTitle: String
+        switch payload.content {
+        case .posture(let issues, _):
+            rawTitle = (issues.first ?? .leaningForward).alertTitle
+        case .wellness(let reminder, _):
+            switch reminder.kind {
+            case .sedentary:
+                rawTitle = "\(reminder.kind.alertTitle)（\(reminder.elapsedWorkMinutes)分）"
+            case .eyeBreak:
+                rawTitle = reminder.kind.alertTitle
+            }
+        }
+        return payload.isTestPreview ? "テスト表示: \(rawTitle)" : rawTitle
+    }
+
+    private var hintText: String {
+        switch payload.content {
+        case .posture(let issues, _):
+            return (issues.first ?? .leaningForward).hint
+        case .wellness(let reminder, _):
+            return reminder.kind.hint
+        }
+    }
+
+    private var secondarySummary: String? {
+        guard case .posture(let issues, _) = payload.content else { return nil }
+        let extras = issues.dropFirst().map(\.label)
+        return extras.isEmpty ? nil : "ほか: \(extras.joined(separator: "・"))"
+    }
+
+    private var badgeText: String {
+        if payload.isTestPreview {
+            return "プレビュー"
+        }
+        switch payload.content {
+        case .posture(_, let elapsed):
+            return "\(Int(elapsed.rounded()))秒継続"
+        case .wellness(let reminder, let remaining):
+            switch reminder.kind {
+            case .sedentary:
+                return "立ち上がろう"
+            case .eyeBreak:
+                return "あと \(max(1, Int(ceil(remaining))))秒"
+            }
+        }
     }
 
     private var metrics: AlertSizeMetrics {
@@ -208,25 +265,20 @@ private struct FloatingAlertView: View {
         colorPreset.accentColor
     }
 
-    private var secondarySummary: String? {
-        let extras = payload.issues.dropFirst().map(\.label)
-        return extras.isEmpty ? nil : "ほか: \(extras.joined(separator: "・"))"
-    }
-
     var body: some View {
         HStack(spacing: metrics.spacing) {
             ZStack {
                 Circle()
                     .fill(isVivid ? colorPreset.vividBadgeBackground : accentColor.opacity(0.20))
                     .frame(width: metrics.iconCircle, height: metrics.iconCircle)
-                Image(systemName: primaryIssue.symbolName)
+                Image(systemName: symbolName)
                     .font(.system(size: metrics.iconFont, weight: .bold))
                     .foregroundStyle(isVivid ? colorPreset.vividForegroundColor : accentColor)
             }
 
             VStack(alignment: .leading, spacing: payload.options.size == .extraLarge ? 4 : 2) {
                 HStack(spacing: 6) {
-                    Text(payload.isTestPreview ? "テスト表示: \(primaryIssue.alertTitle)" : primaryIssue.alertTitle)
+                    Text(titleText)
                         .font(.system(size: metrics.titleFont, weight: .bold))
                         .foregroundStyle(isVivid ? colorPreset.vividForegroundColor : Color.primary)
                         .lineLimit(1)
@@ -238,14 +290,14 @@ private struct FloatingAlertView: View {
                             .lineLimit(1)
                     }
                 }
-                Text(primaryIssue.hint)
+                Text(hintText)
                     .font(.system(size: metrics.hintFont, weight: isVivid ? .medium : .regular))
                     .foregroundStyle(isVivid ? colorPreset.vividSecondaryForegroundColor : Color.secondary)
             }
 
             Spacer(minLength: 8)
 
-            Text(payload.isTestPreview ? "プレビュー" : "\(Int(payload.elapsedSeconds.rounded()))秒継続")
+            Text(badgeText)
                 .font(.system(size: metrics.badgeFont, weight: .bold).monospacedDigit())
                 .foregroundStyle(isVivid ? colorPreset.vividForegroundColor : accentColor)
                 .padding(.horizontal, metrics.badgePadH)
@@ -403,9 +455,23 @@ public final class FloatingAlertWindowController {
         options: AlertPresentationOptions = AlertPresentationOptions(),
         isTestPreview: Bool = false
     ) {
+        show(
+            content: .posture(
+                issues: issues.isEmpty ? [.leaningForward] : issues,
+                elapsed: elapsed
+            ),
+            options: options,
+            isTestPreview: isTestPreview
+        )
+    }
+
+    public func show(
+        content: AlertBannerContent,
+        options: AlertPresentationOptions = AlertPresentationOptions(),
+        isTestPreview: Bool = false
+    ) {
         let payload = FloatingAlertPayload(
-            issues: issues.isEmpty ? [.leaningForward] : issues,
-            elapsedSeconds: elapsed,
+            content: content,
             options: options,
             isTestPreview: isTestPreview
         )

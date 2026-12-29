@@ -49,6 +49,7 @@ public final class PostureAppModel: ObservableObject {
         }
     }
     @Published public private(set) var stats: DailyPostureStats
+    @Published public private(set) var wellnessProgress: WellnessProgress = .initial
     @Published public private(set) var isPaused: Bool = false
     @Published public private(set) var pauseRemainingSeconds: Int?
     @Published public private(set) var isSystemSuspended: Bool = false
@@ -60,6 +61,7 @@ public final class PostureAppModel: ObservableObject {
     @Published public private(set) var isTestAlertActive: Bool = false
 
     private var evaluator = PostureEvaluator()
+    private var wellnessTracker = WellnessReminderTracker()
     private var calibrationRecorder = CalibrationRecorder(minSamples: 4)
     private let targetCalibrationSamples = 5
     private var isCapturingCalibration = false
@@ -68,6 +70,7 @@ public final class PostureAppModel: ObservableObject {
     private var testAlertTask: Task<Void, Never>?
     private var pauseTimer: Timer?
     private var pauseUntilDate: Date?
+    private var idleStartDate: Date?
     private var lastTickDate: Date?
     private var hasStartedLifecycle = false
     private var isScreenLocked = false
@@ -234,6 +237,9 @@ public final class PostureAppModel: ObservableObject {
         pauseTimer?.invalidate()
         pauseTimer = nil
         lastTickDate = nil
+        if idleStartDate == nil {
+            idleStartDate = Date()
+        }
 
         if let minutes, minutes > 0 {
             let until = Date().addingTimeInterval(Double(minutes * 60))
@@ -266,6 +272,7 @@ public final class PostureAppModel: ObservableObject {
         pauseTimer?.invalidate()
         pauseTimer = nil
         lastTickDate = nil
+        applyIdleGapIfNeeded()
         evaluator.reset()
         status = baseline == nil ? .uncalibrated : .good
         breakdown = .zero
@@ -370,6 +377,35 @@ public final class PostureAppModel: ObservableObject {
         stats = statsStore.stats
     }
 
+    public func resetWellnessTimers() {
+        wellnessTracker.resetAll()
+        wellnessProgress = .initial
+        syncAlertOverlay()
+    }
+
+    public func triggerTestWellnessAlert(_ kind: WellnessReminderKind) {
+        testAlertTask?.cancel()
+        isTestAlertActive = true
+        let sample = WellnessReminder(
+            kind: kind,
+            startedAt: Date(),
+            durationSeconds: kind == .eyeBreak ? 20 : 15,
+            elapsedWorkMinutes: kind == .sedentary ? settings.clampedSedentaryMinutes : settings.clampedEyeBreakMinutes
+        )
+        alertController.show(
+            content: .wellness(reminder: sample, remainingSeconds: sample.durationSeconds),
+            options: alertOptions,
+            isTestPreview: true
+        )
+        playAlertSoundIfEnabled()
+        testAlertTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3.5))
+            guard let self, !Task.isCancelled else { return }
+            self.isTestAlertActive = false
+            self.syncAlertOverlay()
+        }
+    }
+
     public func clearBaseline() {
         baseline = nil
         UserDefaults.standard.removeObject(forKey: Self.baselineKey)
@@ -445,7 +481,23 @@ public final class PostureAppModel: ObservableObject {
             stats = statsStore.stats
         }
 
-        if result.didTriggerNewAlert {
+        var shouldPlaySound = result.didTriggerNewAlert
+        if baseline != nil && !isPaused && !isSystemSuspended {
+            let nextWellness = wellnessTracker.update(
+                isPresent: result.status != .away,
+                deltaSeconds: delta,
+                settings: settings,
+                now: observation.timestamp
+            )
+            if nextWellness != wellnessProgress {
+                wellnessProgress = nextWellness
+            }
+            if nextWellness.didTriggerNewReminder {
+                shouldPlaySound = true
+            }
+        }
+
+        if shouldPlaySound {
             playAlertSoundIfEnabled()
         }
         syncAlertOverlay()
@@ -517,16 +569,42 @@ public final class PostureAppModel: ObservableObject {
         if isTestAlertActive {
             return
         }
-        if !isPaused && !isSystemSuspended, case .alert(let issues, let elapsed) = status {
-            alertController.show(
-                issues: issues,
-                elapsed: elapsed,
-                options: alertOptions,
-                isTestPreview: false
-            )
-        } else {
-            alertController.hide()
+        if !isPaused && !isSystemSuspended {
+            if case .alert(let issues, let elapsed) = status {
+                alertController.show(
+                    issues: issues,
+                    elapsed: elapsed,
+                    options: alertOptions,
+                    isTestPreview: false
+                )
+                return
+            }
+            if let reminder = wellnessProgress.activeReminder {
+                alertController.show(
+                    content: .wellness(
+                        reminder: reminder,
+                        remainingSeconds: wellnessProgress.remainingReminderSeconds
+                    ),
+                    options: alertOptions,
+                    isTestPreview: false
+                )
+                return
+            }
         }
+        alertController.hide()
+    }
+
+    private func applyIdleGapIfNeeded() {
+        guard let started = idleStartDate else { return }
+        idleStartDate = nil
+        let gap = max(0.0, Date().timeIntervalSince(started))
+        wellnessTracker.recordIdleGap(seconds: gap)
+        wellnessProgress = wellnessTracker.update(
+            isPresent: false,
+            deltaSeconds: 0,
+            settings: settings,
+            now: Date()
+        )
     }
 
     private func updatePauseCountdown() {
@@ -550,7 +628,13 @@ public final class PostureAppModel: ObservableObject {
     }
 
     private func updateCaptureState() {
-        isSystemSuspended = isScreenLocked || isSystemSleeping
+        let nextSuspended = isScreenLocked || isSystemSleeping
+        if nextSuspended && !isSystemSuspended && idleStartDate == nil {
+            idleStartDate = Date()
+        } else if !nextSuspended && isSystemSuspended && !isPaused {
+            applyIdleGapIfNeeded()
+        }
+        isSystemSuspended = nextSuspended
         let needsCamera = (baseline != nil) || isPreviewWindowVisible || isCalibratingOrCapturing
         let shouldRun = (cameraAuthStatus == .authorized) && !isPaused && !isSystemSuspended && needsCamera
         syncMenuBarIcon()

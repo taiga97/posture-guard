@@ -33,6 +33,10 @@ public struct MenuBarPopoverView: View {
 
             statsCard
 
+            if model.settings.detectSedentary || model.settings.detectEyeBreak {
+                wellnessStatusRow
+            }
+
             metricsSection
 
             Divider()
@@ -207,6 +211,37 @@ public struct MenuBarPopoverView: View {
         }
     }
 
+    private var wellnessStatusRow: some View {
+        HStack(spacing: 8) {
+            if model.settings.detectSedentary {
+                Label(
+                    "座り \(Int(model.wellnessProgress.seatedSeconds / 60))/\(model.settings.clampedSedentaryMinutes)分",
+                    systemImage: "figure.walk"
+                )
+                .font(.system(size: 10, weight: .medium).monospacedDigit())
+                .foregroundStyle(.secondary)
+            }
+            if model.settings.detectEyeBreak {
+                Label(
+                    "目 \(Int(model.wellnessProgress.eyeWorkSeconds / 60))/\(model.settings.clampedEyeBreakMinutes)分",
+                    systemImage: "eye"
+                )
+                .font(.system(size: 10, weight: .medium).monospacedDigit())
+                .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button {
+                model.resetWellnessTimers()
+            } label: {
+                Image(systemName: "arrow.counterclockwise")
+                    .font(.system(size: 10))
+            }
+            .buttonStyle(.borderless)
+            .help("休憩カウントをリセット")
+        }
+        .padding(.horizontal, 4)
+    }
+
     private var metricsSection: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text("リアルタイム指標")
@@ -216,6 +251,7 @@ public struct MenuBarPopoverView: View {
             metricBar(title: "前屈み", score: model.breakdown.forwardLeanScore, enabled: model.settings.detectForwardLean)
             metricBar(title: "猫背", score: model.breakdown.slouchScore, enabled: model.settings.detectSlouching)
             metricBar(title: "首・肩の傾き", score: model.breakdown.tiltScore, enabled: model.settings.detectTilt)
+            metricBar(title: "頬杖・手つき", score: model.breakdown.chinRestScore, enabled: model.settings.detectChinRest)
         }
     }
 

@@ -10,6 +10,11 @@ final class SettingsTests: XCTestCase {
             detectForwardLean: true,
             detectSlouching: false,
             detectTilt: true,
+            detectChinRest: false,
+            detectSedentary: true,
+            sedentaryMinutes: 60,
+            detectEyeBreak: true,
+            eyeBreakMinutes: 30,
             selectedCameraID: "camera-1",
             alertPosition: .center,
             alertSize: .extraLarge,
@@ -41,6 +46,11 @@ final class SettingsTests: XCTestCase {
         XCTAssertTrue(decoded.detectForwardLean)
         XCTAssertTrue(decoded.detectSlouching)
         XCTAssertFalse(decoded.detectTilt)
+        XCTAssertTrue(decoded.detectChinRest)
+        XCTAssertTrue(decoded.detectSedentary)
+        XCTAssertEqual(decoded.sedentaryMinutes, 45)
+        XCTAssertTrue(decoded.detectEyeBreak)
+        XCTAssertEqual(decoded.eyeBreakMinutes, 20)
         XCTAssertEqual(decoded.selectedCameraID, "builtin")
         // New alert fields fall back to defaults
         XCTAssertEqual(decoded.alertPosition, .topCenter)

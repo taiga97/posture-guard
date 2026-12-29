@@ -80,6 +80,8 @@ private struct PoseOverlayCanvas: View {
             let right = geometry.rightShoulder.map(mirrored)
             let neck = geometry.neck.map(mirrored)
             let nose = geometry.nose.map(mirrored)
+            let leftWrist = geometry.leftWrist.map(mirrored)
+            let rightWrist = geometry.rightWrist.map(mirrored)
 
             if let left, let right {
                 var shoulderPath = Path()
@@ -103,6 +105,12 @@ private struct PoseOverlayCanvas: View {
                 let dotRect = CGRect(x: point.x - 4.5, y: point.y - 4.5, width: 9, height: 9)
                 context.fill(Path(ellipseIn: dotRect), with: .color(.white))
                 context.stroke(Path(ellipseIn: dotRect), with: .color(tintColor), lineWidth: 2)
+            }
+
+            for wrist in [leftWrist, rightWrist].compactMap({ $0 }) {
+                let dotRect = CGRect(x: wrist.x - 5, y: wrist.y - 5, width: 10, height: 10)
+                context.fill(Path(ellipseIn: dotRect), with: .color(Color.yellow.opacity(0.95)))
+                context.stroke(Path(ellipseIn: dotRect), with: .color(.black.opacity(0.6)), lineWidth: 1.5)
             }
         }
         .allowsHitTesting(false)
@@ -303,6 +311,61 @@ public struct CalibrationPreviewWindow: View {
                         Toggle("前屈み（顔の接近・うつむき）", isOn: $model.settings.detectForwardLean)
                         Toggle("猫背（頭の沈み込み・頭肩比）", isOn: $model.settings.detectSlouching)
                         Toggle("首・肩の傾き", isOn: $model.settings.detectTilt)
+                        Toggle("頬杖・顔への手つき", isOn: $model.settings.detectChinRest)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(6)
+                }
+
+                GroupBox("休憩リマインダー") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Toggle("座りっぱなし通知", isOn: $model.settings.detectSedentary)
+                            Spacer()
+                            Picker("間隔", selection: $model.settings.sedentaryMinutes) {
+                                ForEach(PostureSettings.sedentaryMinuteOptions, id: \.self) { min in
+                                    Text("\(min)分").tag(min)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 72)
+                            .disabled(!model.settings.detectSedentary)
+                        }
+
+                        HStack {
+                            Toggle("目の休憩（20-20-20）", isOn: $model.settings.detectEyeBreak)
+                            Spacer()
+                            Picker("間隔", selection: $model.settings.eyeBreakMinutes) {
+                                ForEach(PostureSettings.eyeBreakMinuteOptions, id: \.self) { min in
+                                    Text("\(min)分").tag(min)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 72)
+                            .disabled(!model.settings.detectEyeBreak)
+                        }
+
+                        HStack {
+                            Text("連続: 座り \(Int(model.wellnessProgress.seatedSeconds / 60))分 / 目 \(Int(model.wellnessProgress.eyeWorkSeconds / 60))分")
+                                .font(.system(size: 10).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("リセット") {
+                                model.resetWellnessTimers()
+                            }
+                            .controlSize(.mini)
+                        }
+
+                        HStack(spacing: 6) {
+                            Button("座りテスト") {
+                                model.triggerTestWellnessAlert(.sedentary)
+                            }
+                            .controlSize(.small)
+                            Button("目テスト") {
+                                model.triggerTestWellnessAlert(.eyeBreak)
+                            }
+                            .controlSize(.small)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(6)

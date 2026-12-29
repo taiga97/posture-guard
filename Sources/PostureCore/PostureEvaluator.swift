@@ -15,6 +15,7 @@ public struct PostureEvaluator: Sendable {
         var faceYawDeg: Double?
         var headToShoulderRatio: Double?
         var shoulderTiltDeg: Double?
+        var handNearFaceProximity: Double?
 
         mutating func update(with obs: PostureObservation, alpha: Double) {
             faceScale = Self.blend(current: faceScale, incoming: obs.faceScale, alpha: alpha)
@@ -24,6 +25,29 @@ public struct PostureEvaluator: Sendable {
             faceYawDeg = Self.blend(current: faceYawDeg, incoming: obs.faceYawDeg, alpha: alpha)
             headToShoulderRatio = Self.blend(current: headToShoulderRatio, incoming: obs.headToShoulderRatio, alpha: alpha)
             shoulderTiltDeg = Self.blend(current: shoulderTiltDeg, incoming: obs.shoulderTiltDeg, alpha: alpha)
+
+            let rawHandProximity = Self.computeHandNearFaceProximity(obs: obs)
+            handNearFaceProximity = Self.blend(current: handNearFaceProximity, incoming: rawHandProximity, alpha: alpha)
+        }
+
+        private static func computeHandNearFaceProximity(obs: PostureObservation) -> Double {
+            guard let face = obs.faceBox else { return 0.0 }
+            let anchorX = face.midX
+            let anchorY = face.y + face.height * 0.15
+            let w = max(face.width, 0.05)
+            let h = max(face.height, 0.05)
+
+            var minDist = Double.greatestFiniteMagnitude
+            for wrist in [obs.leftWrist, obs.rightWrist].compactMap({ $0 }) {
+                let dx = (wrist.x - anchorX) / w
+                let dy = (wrist.y - anchorY) / h
+                let dist = hypot(dx, dy)
+                if dist < minDist {
+                    minDist = dist
+                }
+            }
+            guard minDist < Double.greatestFiniteMagnitude else { return 0.0 }
+            return max(0.0, 1.0 - minDist / 1.8)
         }
 
         private static func blend(current: Double?, incoming: Double?, alpha: Double) -> Double? {
@@ -182,17 +206,27 @@ public struct PostureEvaluator: Sendable {
             tiltScore = 0.0
         }
 
+        // 4. 頬杖・顔への手つき
+        let chinRestScore: Double
+        if settings.detectChinRest {
+            let chinThreshold = 0.48 * m
+            chinRestScore = max(0.0, (smoothed.handNearFaceProximity ?? 0.0) / max(chinThreshold, 0.05))
+        } else {
+            chinRestScore = 0.0
+        }
+
         let breakdown = PostureMetricsBreakdown(
             forwardLeanScore: forwardLeanScore,
             slouchScore: slouchScore,
-            tiltScore: tiltScore
+            tiltScore: tiltScore,
+            chinRestScore: chinRestScore
         )
         lastBreakdown = breakdown
 
         let crossingIssues = PostureIssueKind.allCases
             .filter { breakdown.score(for: $0) >= 1.0 }
             .sorted { breakdown.score(for: $0) > breakdown.score(for: $1) }
-        let maxScore = max(forwardLeanScore, slouchScore, tiltScore)
+        let maxScore = max(forwardLeanScore, slouchScore, tiltScore, chinRestScore)
 
         let grace = settings.clampedGraceSeconds
 

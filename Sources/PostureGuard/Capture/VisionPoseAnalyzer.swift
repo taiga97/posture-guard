@@ -6,6 +6,7 @@ import Vision
 /// CVPixelBuffer から顔枠・顔角度・上半身骨格ジョイントを抽出する Vision 解析器
 public enum VisionPoseAnalyzer {
     private static let minJointConfidence: Float = 0.35
+    private static let minWristConfidence: Float = 0.30
     private static let minShoulderWidth: Double = 0.05
 
     public static func analyze(pixelBuffer: CVPixelBuffer, timestamp: Date) -> PostureObservation {
@@ -45,6 +46,8 @@ public enum VisionPoseAnalyzer {
             var neckPoint: PostureCore.NormalizedPoint?
             var leftShoulderPoint: PostureCore.NormalizedPoint?
             var rightShoulderPoint: PostureCore.NormalizedPoint?
+            var leftWristPoint: PostureCore.NormalizedPoint?
+            var rightWristPoint: PostureCore.NormalizedPoint?
             var shoulderMidY: Double?
             var shoulderWidth: Double?
             var shoulderTiltDeg: Double?
@@ -55,6 +58,8 @@ public enum VisionPoseAnalyzer {
                 neckPoint = point(for: .neck, in: body)
                 leftShoulderPoint = point(for: .leftShoulder, in: body)
                 rightShoulderPoint = point(for: .rightShoulder, in: body)
+                leftWristPoint = point(for: .leftWrist, in: body, minConfidence: minWristConfidence)
+                rightWristPoint = point(for: .rightWrist, in: body, minConfidence: minWristConfidence)
 
                 if let left = leftShoulderPoint, let right = rightShoulderPoint {
                     let width = hypot(right.x - left.x, right.y - left.y)
@@ -78,7 +83,9 @@ public enum VisionPoseAnalyzer {
                 nose: nosePoint,
                 neck: neckPoint,
                 leftShoulder: leftShoulderPoint,
-                rightShoulder: rightShoulderPoint
+                rightShoulder: rightShoulderPoint,
+                leftWrist: leftWristPoint,
+                rightWrist: rightWristPoint
             )
 
             return PostureObservation(
@@ -93,6 +100,8 @@ public enum VisionPoseAnalyzer {
                 shoulderWidth: shoulderWidth,
                 shoulderTiltDeg: shoulderTiltDeg,
                 headToShoulderRatio: headToShoulderRatio,
+                leftWrist: leftWristPoint,
+                rightWrist: rightWristPoint,
                 overlayPoints: overlay
             )
         }
@@ -113,10 +122,11 @@ public enum VisionPoseAnalyzer {
 
     private static func point(
         for jointName: VNHumanBodyPoseObservation.JointName,
-        in body: VNHumanBodyPoseObservation
+        in body: VNHumanBodyPoseObservation,
+        minConfidence: Float = minJointConfidence
     ) -> PostureCore.NormalizedPoint? {
         guard let recognized = try? body.recognizedPoint(jointName),
-              recognized.confidence >= minJointConfidence else {
+              recognized.confidence >= minConfidence else {
             return nil
         }
         return PostureCore.NormalizedPoint(

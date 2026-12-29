@@ -35,19 +35,25 @@ public struct OverlayGeometry: Codable, Equatable, Sendable {
     public let neck: NormalizedPoint?
     public let leftShoulder: NormalizedPoint?
     public let rightShoulder: NormalizedPoint?
+    public let leftWrist: NormalizedPoint?
+    public let rightWrist: NormalizedPoint?
 
     public init(
         faceBox: NormalizedRect? = nil,
         nose: NormalizedPoint? = nil,
         neck: NormalizedPoint? = nil,
         leftShoulder: NormalizedPoint? = nil,
-        rightShoulder: NormalizedPoint? = nil
+        rightShoulder: NormalizedPoint? = nil,
+        leftWrist: NormalizedPoint? = nil,
+        rightWrist: NormalizedPoint? = nil
     ) {
         self.faceBox = faceBox
         self.nose = nose
         self.neck = neck
         self.leftShoulder = leftShoulder
         self.rightShoulder = rightShoulder
+        self.leftWrist = leftWrist
+        self.rightWrist = rightWrist
     }
 
     public static let empty = OverlayGeometry()
@@ -69,6 +75,8 @@ public struct PostureObservation: Equatable, Sendable {
     public let shoulderTiltDeg: Double?
     /// (nose.y - shoulderMidY) / shoulderWidth
     public let headToShoulderRatio: Double?
+    public let leftWrist: NormalizedPoint?
+    public let rightWrist: NormalizedPoint?
     public let overlayPoints: OverlayGeometry
 
     public var hasPresence: Bool {
@@ -87,6 +95,8 @@ public struct PostureObservation: Equatable, Sendable {
         shoulderWidth: Double? = nil,
         shoulderTiltDeg: Double? = nil,
         headToShoulderRatio: Double? = nil,
+        leftWrist: NormalizedPoint? = nil,
+        rightWrist: NormalizedPoint? = nil,
         overlayPoints: OverlayGeometry = .empty
     ) {
         self.timestamp = timestamp
@@ -100,6 +110,8 @@ public struct PostureObservation: Equatable, Sendable {
         self.shoulderWidth = shoulderWidth
         self.shoulderTiltDeg = shoulderTiltDeg
         self.headToShoulderRatio = headToShoulderRatio
+        self.leftWrist = leftWrist
+        self.rightWrist = rightWrist
         self.overlayPoints = overlayPoints
     }
 }
@@ -241,6 +253,11 @@ public struct PostureSettings: Codable, Equatable, Sendable {
     public var detectForwardLean: Bool
     public var detectSlouching: Bool
     public var detectTilt: Bool
+    public var detectChinRest: Bool
+    public var detectSedentary: Bool
+    public var sedentaryMinutes: Int
+    public var detectEyeBreak: Bool
+    public var eyeBreakMinutes: Int
     public var selectedCameraID: String?
     public var alertPosition: AlertPosition
     public var alertSize: AlertSizePreset
@@ -250,9 +267,19 @@ public struct PostureSettings: Codable, Equatable, Sendable {
 
     public static let minGraceSeconds: Double = 2.0
     public static let maxGraceSeconds: Double = 15.0
+    public static let sedentaryMinuteOptions: [Int] = [20, 30, 45, 60, 90]
+    public static let eyeBreakMinuteOptions: [Int] = [15, 20, 30, 45]
 
     public var clampedGraceSeconds: Double {
         min(max(graceSeconds, Self.minGraceSeconds), Self.maxGraceSeconds)
+    }
+
+    public var clampedSedentaryMinutes: Int {
+        min(max(sedentaryMinutes, 15), 120)
+    }
+
+    public var clampedEyeBreakMinutes: Int {
+        min(max(eyeBreakMinutes, 10), 60)
     }
 
     public init(
@@ -261,6 +288,11 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         detectForwardLean: Bool = true,
         detectSlouching: Bool = true,
         detectTilt: Bool = true,
+        detectChinRest: Bool = true,
+        detectSedentary: Bool = true,
+        sedentaryMinutes: Int = 45,
+        detectEyeBreak: Bool = true,
+        eyeBreakMinutes: Int = 20,
         selectedCameraID: String? = nil,
         alertPosition: AlertPosition = .topCenter,
         alertSize: AlertSizePreset = .standard,
@@ -273,6 +305,11 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         self.detectForwardLean = detectForwardLean
         self.detectSlouching = detectSlouching
         self.detectTilt = detectTilt
+        self.detectChinRest = detectChinRest
+        self.detectSedentary = detectSedentary
+        self.sedentaryMinutes = sedentaryMinutes
+        self.detectEyeBreak = detectEyeBreak
+        self.eyeBreakMinutes = eyeBreakMinutes
         self.selectedCameraID = selectedCameraID
         self.alertPosition = alertPosition
         self.alertSize = alertSize
@@ -287,6 +324,11 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         case detectForwardLean
         case detectSlouching
         case detectTilt
+        case detectChinRest
+        case detectSedentary
+        case sedentaryMinutes
+        case detectEyeBreak
+        case eyeBreakMinutes
         case selectedCameraID
         case alertPosition
         case alertSize
@@ -302,6 +344,11 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         self.detectForwardLean = try container.decodeIfPresent(Bool.self, forKey: .detectForwardLean) ?? true
         self.detectSlouching = try container.decodeIfPresent(Bool.self, forKey: .detectSlouching) ?? true
         self.detectTilt = try container.decodeIfPresent(Bool.self, forKey: .detectTilt) ?? true
+        self.detectChinRest = try container.decodeIfPresent(Bool.self, forKey: .detectChinRest) ?? true
+        self.detectSedentary = try container.decodeIfPresent(Bool.self, forKey: .detectSedentary) ?? true
+        self.sedentaryMinutes = try container.decodeIfPresent(Int.self, forKey: .sedentaryMinutes) ?? 45
+        self.detectEyeBreak = try container.decodeIfPresent(Bool.self, forKey: .detectEyeBreak) ?? true
+        self.eyeBreakMinutes = try container.decodeIfPresent(Int.self, forKey: .eyeBreakMinutes) ?? 20
         self.selectedCameraID = try container.decodeIfPresent(String.self, forKey: .selectedCameraID)
         self.alertPosition = try container.decodeIfPresent(AlertPosition.self, forKey: .alertPosition) ?? .topCenter
         self.alertSize = try container.decodeIfPresent(AlertSizePreset.self, forKey: .alertSize) ?? .standard
@@ -315,6 +362,7 @@ public enum PostureIssueKind: String, Codable, Hashable, CaseIterable, Identifia
     case leaningForward
     case slouching
     case tilted
+    case chinRest
 
     public var id: String { rawValue }
 
@@ -323,6 +371,7 @@ public enum PostureIssueKind: String, Codable, Hashable, CaseIterable, Identifia
         case .leaningForward: return "前屈み"
         case .slouching: return "猫背"
         case .tilted: return "首・肩の傾き"
+        case .chinRest: return "頬杖・手つき"
         }
     }
 
@@ -331,6 +380,7 @@ public enum PostureIssueKind: String, Codable, Hashable, CaseIterable, Identifia
         case .leaningForward: return "前屈みになっています"
         case .slouching: return "猫背になっています"
         case .tilted: return "首や肩が傾いています"
+        case .chinRest: return "頬杖や顔への手つきが続いています"
         }
     }
 
@@ -339,6 +389,7 @@ public enum PostureIssueKind: String, Codable, Hashable, CaseIterable, Identifia
         case .leaningForward: return "画面から少し離れて背筋を伸ばしましょう"
         case .slouching: return "頭を起こし、肩を軽く後ろに引きましょう"
         case .tilted: return "顔と肩のラインを水平に戻しましょう"
+        case .chinRest: return "手を下ろして、頭を首の上で支えましょう"
         }
     }
 
@@ -347,7 +398,92 @@ public enum PostureIssueKind: String, Codable, Hashable, CaseIterable, Identifia
         case .leaningForward: return "arrow.forward.circle.fill"
         case .slouching: return "arrow.down.circle.fill"
         case .tilted: return "rotate.right.fill"
+        case .chinRest: return "hand.raised.fill"
         }
+    }
+}
+
+public enum WellnessReminderKind: String, Codable, CaseIterable, Identifiable, Sendable {
+    case sedentary
+    case eyeBreak
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .sedentary: return "座りっぱなし"
+        case .eyeBreak: return "目の休憩"
+        }
+    }
+
+    public var alertTitle: String {
+        switch self {
+        case .sedentary: return "座りっぱなしになっています"
+        case .eyeBreak: return "目の休憩タイム（20-20-20）"
+        }
+    }
+
+    public var hint: String {
+        switch self {
+        case .sedentary: return "少し立ち上がって肩や腰を伸ばしましょう"
+        case .eyeBreak: return "遠くを見て目を休めましょう"
+        }
+    }
+
+    public var symbolName: String {
+        switch self {
+        case .sedentary: return "figure.walk"
+        case .eyeBreak: return "eye.fill"
+        }
+    }
+}
+
+public struct WellnessReminder: Equatable, Sendable {
+    public let kind: WellnessReminderKind
+    public let startedAt: Date
+    public let durationSeconds: TimeInterval
+    public let elapsedWorkMinutes: Int
+
+    public init(
+        kind: WellnessReminderKind,
+        startedAt: Date,
+        durationSeconds: TimeInterval,
+        elapsedWorkMinutes: Int
+    ) {
+        self.kind = kind
+        self.startedAt = startedAt
+        self.durationSeconds = durationSeconds
+        self.elapsedWorkMinutes = elapsedWorkMinutes
+    }
+}
+
+public struct WellnessProgress: Equatable, Sendable {
+    public let seatedSeconds: TimeInterval
+    public let eyeWorkSeconds: TimeInterval
+    public let activeReminder: WellnessReminder?
+    public let remainingReminderSeconds: TimeInterval
+    public let didTriggerNewReminder: Bool
+
+    public static let initial = WellnessProgress(
+        seatedSeconds: 0,
+        eyeWorkSeconds: 0,
+        activeReminder: nil,
+        remainingReminderSeconds: 0,
+        didTriggerNewReminder: false
+    )
+
+    public init(
+        seatedSeconds: TimeInterval,
+        eyeWorkSeconds: TimeInterval,
+        activeReminder: WellnessReminder?,
+        remainingReminderSeconds: TimeInterval,
+        didTriggerNewReminder: Bool
+    ) {
+        self.seatedSeconds = seatedSeconds
+        self.eyeWorkSeconds = eyeWorkSeconds
+        self.activeReminder = activeReminder
+        self.remainingReminderSeconds = remainingReminderSeconds
+        self.didTriggerNewReminder = didTriggerNewReminder
     }
 }
 
@@ -356,21 +492,25 @@ public struct PostureMetricsBreakdown: Equatable, Sendable {
     public let forwardLeanScore: Double
     public let slouchScore: Double
     public let tiltScore: Double
+    public let chinRestScore: Double
 
     public static let zero = PostureMetricsBreakdown(
         forwardLeanScore: 0,
         slouchScore: 0,
-        tiltScore: 0
+        tiltScore: 0,
+        chinRestScore: 0
     )
 
     public init(
         forwardLeanScore: Double,
         slouchScore: Double,
-        tiltScore: Double
+        tiltScore: Double,
+        chinRestScore: Double = 0
     ) {
         self.forwardLeanScore = forwardLeanScore
         self.slouchScore = slouchScore
         self.tiltScore = tiltScore
+        self.chinRestScore = chinRestScore
     }
 
     public func score(for kind: PostureIssueKind) -> Double {
@@ -378,6 +518,7 @@ public struct PostureMetricsBreakdown: Equatable, Sendable {
         case .leaningForward: return forwardLeanScore
         case .slouching: return slouchScore
         case .tilted: return tiltScore
+        case .chinRest: return chinRestScore
         }
     }
 }

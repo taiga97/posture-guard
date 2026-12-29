@@ -283,4 +283,51 @@ final class PostureEvaluatorTests: XCTestCase {
         let paused = evaluator.evaluate(observation: makeObs(offset: 1), baseline: defaultBaseline, settings: settings, isPaused: true)
         XCTAssertEqual(paused.status, .paused)
     }
+
+    func testChinRestDetectionViaWristNearFace() {
+        var evaluator = PostureEvaluator(emaAlpha: 1.0, recoveryScoreThreshold: 0.80, recoveryHoldSeconds: 0.8)
+        let settings = PostureSettings(sensitivity: .medium, graceSeconds: 2.0, detectChinRest: true)
+
+        // Face box is centered at x=0.5, y=0.6 (size 0.2x0.2), chin anchor around (0.5, 0.53)
+        let wristNearChin = NormalizedPoint(x: 0.52, y: 0.52)
+        let obsWithHand = PostureObservation(
+            timestamp: baseTime,
+            faceBox: NormalizedRect(x: 0.4, y: 0.5, width: 0.2, height: 0.2),
+            faceScale: 0.20,
+            faceCenterY: 0.60,
+            faceRollDeg: 0.0,
+            facePitchDeg: 0.0,
+            faceYawDeg: 0.0,
+            leftWrist: wristNearChin
+        )
+        let r0 = evaluator.evaluate(observation: obsWithHand, baseline: defaultBaseline, settings: settings, isPaused: false)
+        XCTAssertEqual(r0.status.activeIssues, [.chinRest])
+        XCTAssertGreaterThanOrEqual(r0.breakdown.chinRestScore, 1.0)
+
+        let obsWithHand2 = PostureObservation(
+            timestamp: baseTime.addingTimeInterval(2.1),
+            faceBox: NormalizedRect(x: 0.4, y: 0.5, width: 0.2, height: 0.2),
+            faceScale: 0.20,
+            faceCenterY: 0.60,
+            leftWrist: wristNearChin
+        )
+        let alert = evaluator.evaluate(observation: obsWithHand2, baseline: defaultBaseline, settings: settings, isPaused: false)
+        XCTAssertEqual(alert.status.isAlert, true)
+        XCTAssertEqual(alert.status.activeIssues, [.chinRest])
+
+        // Remove hand (no wrist visible) -> recovers smoothly to .good after hold
+        let noHand1 = makeObs(offset: 2.5)
+        let noHand2 = makeObs(offset: 3.4)
+        _ = evaluator.evaluate(observation: noHand1, baseline: defaultBaseline, settings: settings, isPaused: false)
+        let recovered = evaluator.evaluate(observation: noHand2, baseline: defaultBaseline, settings: settings, isPaused: false)
+        XCTAssertEqual(recovered.status, .good)
+
+        // Toggle off ignores chin rest
+        evaluator.reset()
+        var disabledSettings = settings
+        disabledSettings.detectChinRest = false
+        let ignored = evaluator.evaluate(observation: obsWithHand, baseline: defaultBaseline, settings: disabledSettings, isPaused: false)
+        XCTAssertEqual(ignored.status, .good)
+        XCTAssertEqual(ignored.breakdown.chinRestScore, 0.0)
+    }
 }
