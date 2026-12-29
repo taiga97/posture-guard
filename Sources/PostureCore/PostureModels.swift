@@ -279,6 +279,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
     public static let maxGraceSeconds: Double = 15.0
     public static let minToleranceMultiplier: Double = 0.60
     public static let maxToleranceMultiplier: Double = 2.50
+    public static let quickToleranceStep: Double = 0.15
     public static let sedentaryMinuteOptions: [Int] = [20, 30, 45, 60, 90, 120]
     public static let eyeBreakMinuteOptions: [Int] = [15, 20, 30, 45]
     public static let quickPauseMinuteOptions: [Int] = [3, 5, 10, 15, 20, 30, 45, 60]
@@ -290,6 +291,12 @@ public struct PostureSettings: Codable, Equatable, Sendable {
     public mutating func applySensitivityPreset(_ preset: SensitivityPreset) {
         sensitivity = preset
         toleranceMultiplier = preset.multiplier
+    }
+
+    public mutating func adjustTolerance(by delta: Double) {
+        let raw = clampedToleranceMultiplier + delta
+        let stepped = (raw * 20.0).rounded() / 20.0
+        toleranceMultiplier = min(max(stepped, Self.minToleranceMultiplier), Self.maxToleranceMultiplier)
     }
 
     public var clampedGraceSeconds: Double {

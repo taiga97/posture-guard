@@ -77,19 +77,22 @@ public struct AlertPresentationOptions: Equatable, Sendable {
     public let style: AlertStyle
     public let color: AlertColorPreset
     public let quickPauseMinutes: Int
+    public let tolerancePercent: Int
 
     public init(
         position: AlertPosition = .topCenter,
         size: AlertSizePreset = .standard,
         style: AlertStyle = .subtle,
         color: AlertColorPreset = .red,
-        quickPauseMinutes: Int = 10
+        quickPauseMinutes: Int = 10,
+        tolerancePercent: Int = 100
     ) {
         self.position = position
         self.size = size
         self.style = style
         self.color = color
         self.quickPauseMinutes = quickPauseMinutes
+        self.tolerancePercent = tolerancePercent
     }
 }
 
@@ -105,6 +108,8 @@ private final class FirstMouseHostingView<Content: View>: NSHostingView<Content>
 }
 
 private enum AlertActionButtonKind {
+    case loosenTolerance
+    case tightenTolerance
     case recalibrate
     case timedPause
     case indefinitePause
@@ -207,6 +212,8 @@ private struct AlertSizeMetrics {
 
 private struct FloatingAlertView: View {
     let payload: FloatingAlertPayload
+    let onLoosenTolerance: () -> Void
+    let onTightenTolerance: () -> Void
     let onRecalibrate: () -> Void
     let onTimedPause: () -> Void
     let onIndefinitePause: () -> Void
@@ -427,28 +434,85 @@ private struct FloatingAlertView: View {
             case .succeeded, .idle:
                 EmptyView()
             }
-        case .posture, .wellness:
+        case .posture:
+            let usesSingleRow = (payload.options.size == .large || payload.options.size == .extraLarge)
+            if usesSingleRow {
+                HStack(spacing: 8) {
+                    toleranceControl
+                    Spacer()
+                    mainActionButtons
+                }
+            } else {
+                VStack(alignment: .trailing, spacing: 6) {
+                    HStack(spacing: 6) {
+                        toleranceControl
+                        Spacer()
+                    }
+                    HStack(spacing: 6) {
+                        Spacer()
+                        mainActionButtons
+                    }
+                }
+            }
+        case .wellness:
             HStack(spacing: 6) {
                 Spacer()
-                actionButton(
-                    kind: .recalibrate,
-                    title: "姿勢を再登録",
-                    systemImage: "scope",
-                    action: onRecalibrate
-                )
-                actionButton(
-                    kind: .timedPause,
-                    title: "\(payload.options.quickPauseMinutes)分停止",
-                    systemImage: "clock",
-                    action: onTimedPause
-                )
-                actionButton(
-                    kind: .indefinitePause,
-                    title: "一時停止",
-                    systemImage: "pause.fill",
-                    action: onIndefinitePause
-                )
+                mainActionButtons
             }
+        }
+    }
+
+    private var mainActionButtons: some View {
+        HStack(spacing: 6) {
+            actionButton(
+                kind: .recalibrate,
+                title: "姿勢を再登録",
+                systemImage: "scope",
+                action: onRecalibrate
+            )
+            actionButton(
+                kind: .timedPause,
+                title: "\(payload.options.quickPauseMinutes)分停止",
+                systemImage: "clock",
+                action: onTimedPause
+            )
+            actionButton(
+                kind: .indefinitePause,
+                title: "一時停止",
+                systemImage: "pause.fill",
+                action: onIndefinitePause
+            )
+        }
+    }
+
+    private var toleranceControl: some View {
+        let labelColor: Color = isVivid ? colorPreset.vividSecondaryForegroundColor : Color.secondary
+        let minPct = Int((PostureSettings.minToleranceMultiplier * 100).rounded())
+        let maxPct = Int((PostureSettings.maxToleranceMultiplier * 100).rounded())
+        let atMin = payload.options.tolerancePercent <= minPct
+        let atMax = payload.options.tolerancePercent >= maxPct
+        let fontSize: CGFloat = max(10, metrics.badgeFont - 0.5)
+
+        return HStack(spacing: 6) {
+            Text("許容幅 \(payload.options.tolerancePercent)%")
+                .font(.system(size: fontSize, weight: .semibold).monospacedDigit())
+                .foregroundStyle(labelColor)
+                .fixedSize(horizontal: true, vertical: false)
+
+            actionButton(
+                kind: .tightenTolerance,
+                title: "厳しく",
+                systemImage: "minus",
+                isDisabled: atMin,
+                action: onTightenTolerance
+            )
+            actionButton(
+                kind: .loosenTolerance,
+                title: "緩く",
+                systemImage: "plus",
+                isDisabled: atMax,
+                action: onLoosenTolerance
+            )
         }
     }
 
@@ -456,9 +520,10 @@ private struct FloatingAlertView: View {
         kind: AlertActionButtonKind,
         title: String,
         systemImage: String,
+        isDisabled: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
-        let isHovered = (hoveredButton == kind)
+        let isHovered = !isDisabled && (hoveredButton == kind)
         let foreground: Color = isVivid ? colorPreset.vividForegroundColor : Color.primary
         let baseBackground: Color = isVivid ? colorPreset.vividBadgeBackground : Color.primary.opacity(0.08)
         let hoverBackground: Color = isVivid
@@ -483,8 +548,10 @@ private struct FloatingAlertView: View {
                         .strokeBorder(borderColor, lineWidth: 1)
                 )
                 .contentShape(Capsule())
+                .opacity(isDisabled ? 0.42 : 1.0)
         }
         .buttonStyle(.plain)
+        .disabled(isDisabled)
         .onHover { inside in
             hoveredButton = inside ? kind : (hoveredButton == kind ? nil : hoveredButton)
         }
@@ -600,6 +667,8 @@ private struct ScreenEdgeGlowView: View {
 /// フォーカスを奪わずクリック操作できるフローティングHUDとクリック透過の縁グローを表示するコントローラ
 @MainActor
 public final class FloatingAlertWindowController {
+    public var onLoosenTolerance: (() -> Void)?
+    public var onTightenTolerance: (() -> Void)?
     public var onRecalibrate: (() -> Void)?
     public var onTimedPause: (() -> Void)?
     public var onIndefinitePause: (() -> Void)?
@@ -646,6 +715,8 @@ public final class FloatingAlertWindowController {
 
         let view = FloatingAlertView(
             payload: payload,
+            onLoosenTolerance: { [weak self] in self?.onLoosenTolerance?() },
+            onTightenTolerance: { [weak self] in self?.onTightenTolerance?() },
             onRecalibrate: { [weak self] in self?.onRecalibrate?() },
             onTimedPause: { [weak self] in self?.onTimedPause?() },
             onIndefinitePause: { [weak self] in self?.onIndefinitePause?() },

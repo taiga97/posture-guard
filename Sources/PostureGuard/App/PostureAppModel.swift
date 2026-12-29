@@ -44,7 +44,8 @@ public final class PostureAppModel: ObservableObject {
                 || settings.alertSize != oldValue.alertSize
                 || settings.alertStyle != oldValue.alertStyle
                 || settings.alertColor != oldValue.alertColor
-                || settings.quickPauseMinutes != oldValue.quickPauseMinutes {
+                || settings.quickPauseMinutes != oldValue.quickPauseMinutes
+                || settings.toleranceMultiplier != oldValue.toleranceMultiplier {
                 refreshVisibleAlert()
             }
         }
@@ -188,6 +189,12 @@ public final class PostureAppModel: ObservableObject {
 
         if baseline == nil {
             status = .uncalibrated
+        }
+        self.alertController.onLoosenTolerance = { [weak self] in
+            self?.adjustToleranceFromAlert(by: PostureSettings.quickToleranceStep)
+        }
+        self.alertController.onTightenTolerance = { [weak self] in
+            self?.adjustToleranceFromAlert(by: -PostureSettings.quickToleranceStep)
         }
         self.alertController.onRecalibrate = { [weak self] in
             guard let self else { return }
@@ -400,13 +407,31 @@ public final class PostureAppModel: ObservableObject {
         syncAlertOverlay()
     }
 
+    private func adjustToleranceFromAlert(by delta: Double) {
+        settings.adjustTolerance(by: delta)
+        if isTestAlertActive {
+            scheduleTestAlertAutoDismiss()
+        }
+    }
+
+    private func scheduleTestAlertAutoDismiss() {
+        testAlertTask?.cancel()
+        testAlertTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3.5))
+            guard let self, !Task.isCancelled else { return }
+            self.isTestAlertActive = false
+            self.syncAlertOverlay()
+        }
+    }
+
     private var alertOptions: AlertPresentationOptions {
         AlertPresentationOptions(
             position: settings.alertPosition,
             size: settings.alertSize,
             style: settings.alertStyle,
             color: settings.alertColor,
-            quickPauseMinutes: settings.clampedQuickPauseMinutes
+            quickPauseMinutes: settings.clampedQuickPauseMinutes,
+            tolerancePercent: Int((settings.clampedToleranceMultiplier * 100).rounded())
         )
     }
 
@@ -420,12 +445,7 @@ public final class PostureAppModel: ObservableObject {
             isTestPreview: true
         )
         playAlertSoundIfEnabled()
-        testAlertTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(3.5))
-            guard let self, !Task.isCancelled else { return }
-            self.isTestAlertActive = false
-            self.syncAlertOverlay()
-        }
+        scheduleTestAlertAutoDismiss()
     }
 
     public func resetTodayStats() {

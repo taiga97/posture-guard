@@ -73,4 +73,27 @@ final class SettingsTests: XCTestCase {
         XCTAssertFalse(decoded.alertSoundEnabled)
         XCTAssertEqual(decoded.quickPauseMinutes, 10)
     }
+
+    func testAdjustToleranceStepsAndClampsCleanly() {
+        var settings = PostureSettings(sensitivity: .medium)
+        XCTAssertEqual(settings.toleranceMultiplier, 1.00, accuracy: 0.0001)
+
+        settings.adjustTolerance(by: PostureSettings.quickToleranceStep)
+        XCTAssertEqual(settings.toleranceMultiplier, 1.15, accuracy: 0.0001)
+
+        settings.adjustTolerance(by: -PostureSettings.quickToleranceStep)
+        XCTAssertEqual(settings.toleranceMultiplier, 1.00, accuracy: 0.0001)
+
+        // Clamp upper bound at 2.50
+        for _ in 0..<20 {
+            settings.adjustTolerance(by: PostureSettings.quickToleranceStep)
+        }
+        XCTAssertEqual(settings.toleranceMultiplier, 2.50, accuracy: 0.0001)
+
+        // Clamp lower bound at 0.60
+        for _ in 0..<30 {
+            settings.adjustTolerance(by: -PostureSettings.quickToleranceStep)
+        }
+        XCTAssertEqual(settings.toleranceMultiplier, 0.60, accuracy: 0.0001)
+    }
 }
