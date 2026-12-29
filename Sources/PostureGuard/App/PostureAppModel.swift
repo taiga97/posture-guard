@@ -317,7 +317,7 @@ public final class PostureAppModel: ObservableObject {
         }
     }
 
-    public func startCalibration() {
+    public func startCalibration(withCountdown: Bool = true) {
         calibrationTask?.cancel()
         captureTimeoutTask?.cancel()
         calibrationFailureDismissTask?.cancel()
@@ -331,7 +331,7 @@ public final class PostureAppModel: ObservableObject {
             Task {
                 await requestCameraAccess()
                 if self.cameraAuthStatus == .authorized {
-                    self.startCalibration()
+                    self.startCalibration(withCountdown: withCountdown)
                 }
             }
             return
@@ -348,6 +348,21 @@ public final class PostureAppModel: ObservableObject {
             resume()
         }
         updateCaptureState()
+
+        if !withCountdown {
+            calibrationRecorder.reset()
+            isCapturingCalibration = true
+            calibrationPhase = .capturing(collected: 0, target: targetCalibrationSamples)
+            updateCaptureState()
+            syncAlertOverlay()
+
+            captureTimeoutTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2.8))
+                guard let self, !Task.isCancelled, self.isCapturingCalibration else { return }
+                self.finalizeCalibration()
+            }
+            return
+        }
 
         calibrationTask = Task { [weak self] in
             for remaining in stride(from: 3, through: 1, by: -1) {

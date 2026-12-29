@@ -163,9 +163,9 @@ public struct CalibrationPreviewWindow: View {
 
             HStack(spacing: 10) {
                 Button {
-                    model.startCalibration()
+                    model.startCalibration(withCountdown: false)
                 } label: {
-                    Label("良い姿勢を登録（3秒カウントダウン）", systemImage: "scope")
+                    Label("良い姿勢を登録", systemImage: "scope")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
