@@ -26,12 +26,18 @@ trap 'rm -rf "${WORK_DIR}"' EXIT
 
 cat > "${WORK_DIR}/start.applescript" <<EOF
 on run
-    set appPath to "${TARGET_APP}"
+    set installedAppPath to "/Applications/PostureGuard.app"
+    set fallbackAppPath to "${TARGET_APP}"
     try
-        do shell script "test -d " & quoted form of appPath
-        do shell script "/usr/bin/open " & quoted form of appPath
+        set isInstalled to (do shell script "test -d " & quoted form of installedAppPath & " && echo 1 || echo 0")
+        if isInstalled is "1" then
+            do shell script "/usr/bin/open " & quoted form of installedAppPath
+        else
+            do shell script "test -d " & quoted form of fallbackAppPath
+            do shell script "/usr/bin/open " & quoted form of fallbackAppPath
+        end if
     on error
-        display alert "Posture Guard が見つかりません" message "先にビルドを実行してください: ${ROOT_DIR}/scripts/build-app.sh" as warning
+        display alert "Posture Guard が見つかりません" message "先に /Applications へ配置するか、ビルドを実行してください: ${ROOT_DIR}/scripts/build-app.sh" as warning
     end try
 end run
 EOF
