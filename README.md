@@ -34,7 +34,7 @@ Mac のカメラで作業中の姿勢を完全ローカルで分析し、**前�
 
 ## インストール
 
-1. [Releases](https://github.com/taiga97/posture-guard/releases) から最新の `PostureRadar-v0.2.0-arm64.dmg` をダウンロードします。
+1. [Releases](https://github.com/taiga97/posture-guard/releases) から最新の `PostureRadar-v0.2.1-arm64.dmg` をダウンロードします。
 2. DMG を開き、`PostureRadar.app`（日本語環境では Finder / Dock 上で **猫背レーダー** と表示されます）を **Applications（アプリケーション）** フォルダへドラッグします。
 3. 初回起動時は下記のセキュリティ解除手順を行ってください。
 
@@ -80,7 +80,7 @@ swift test
 ./scripts/build-app.sh
 open dist/PostureRadar.app
 
-# 配布用 DMG を作成（dist/PostureRadar-v0.2.0-arm64.dmg）
+# 配布用 DMG を作成（dist/PostureRadar-v0.2.1-arm64.dmg）
 ./scripts/create-dmg.sh
 ```
 
