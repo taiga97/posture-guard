@@ -258,6 +258,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
     public var sedentaryMinutes: Int
     public var detectEyeBreak: Bool
     public var eyeBreakMinutes: Int
+    public var ignoreWhileMoving: Bool
     public var selectedCameraID: String?
     public var alertPosition: AlertPosition
     public var alertSize: AlertSizePreset
@@ -293,6 +294,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         sedentaryMinutes: Int = 90,
         detectEyeBreak: Bool = true,
         eyeBreakMinutes: Int = 20,
+        ignoreWhileMoving: Bool = true,
         selectedCameraID: String? = nil,
         alertPosition: AlertPosition = .topCenter,
         alertSize: AlertSizePreset = .standard,
@@ -310,6 +312,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         self.sedentaryMinutes = sedentaryMinutes
         self.detectEyeBreak = detectEyeBreak
         self.eyeBreakMinutes = eyeBreakMinutes
+        self.ignoreWhileMoving = ignoreWhileMoving
         self.selectedCameraID = selectedCameraID
         self.alertPosition = alertPosition
         self.alertSize = alertSize
@@ -329,6 +332,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         case sedentaryMinutes
         case detectEyeBreak
         case eyeBreakMinutes
+        case ignoreWhileMoving
         case selectedCameraID
         case alertPosition
         case alertSize
@@ -349,6 +353,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         self.sedentaryMinutes = try container.decodeIfPresent(Int.self, forKey: .sedentaryMinutes) ?? 90
         self.detectEyeBreak = try container.decodeIfPresent(Bool.self, forKey: .detectEyeBreak) ?? true
         self.eyeBreakMinutes = try container.decodeIfPresent(Int.self, forKey: .eyeBreakMinutes) ?? 20
+        self.ignoreWhileMoving = try container.decodeIfPresent(Bool.self, forKey: .ignoreWhileMoving) ?? true
         self.selectedCameraID = try container.decodeIfPresent(String.self, forKey: .selectedCameraID)
         self.alertPosition = try container.decodeIfPresent(AlertPosition.self, forKey: .alertPosition) ?? .topCenter
         self.alertSize = try container.decodeIfPresent(AlertSizePreset.self, forKey: .alertSize) ?? .standard

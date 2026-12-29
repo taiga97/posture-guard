@@ -6,6 +6,10 @@ public struct PostureEvaluator: Sendable {
     public let awayThresholdSeconds: TimeInterval
     public let recoveryScoreThreshold: Double
     public let recoveryHoldSeconds: TimeInterval
+    public let headMotionThreshold: Double
+    public let wristMotionThreshold: Double
+    public let motionCooldownSeconds: TimeInterval
+    public let faceOcclusionResetSeconds: TimeInterval
 
     private struct SmoothedMetrics: Sendable {
         var faceScale: Double?
@@ -67,16 +71,32 @@ public struct PostureEvaluator: Sendable {
     private var lastStatus: PostureStatus = .good
     private var lastBreakdown: PostureMetricsBreakdown = .zero
 
+    private var prevTimestamp: Date?
+    private var prevFaceCenter: NormalizedPoint?
+    private var prevFaceScale: Double?
+    private var prevLeftWrist: NormalizedPoint?
+    private var prevRightWrist: NormalizedPoint?
+    private var lastMotionTime: Date?
+    private var faceOccludedSince: Date?
+
     public init(
         emaAlpha: Double = 0.28,
         awayThresholdSeconds: TimeInterval = 3.0,
         recoveryScoreThreshold: Double = 0.80,
-        recoveryHoldSeconds: TimeInterval = 0.8
+        recoveryHoldSeconds: TimeInterval = 0.8,
+        headMotionThreshold: Double = 0.22,
+        wristMotionThreshold: Double = 0.28,
+        motionCooldownSeconds: TimeInterval = 1.0,
+        faceOcclusionResetSeconds: TimeInterval = 1.5
     ) {
         self.emaAlpha = min(max(emaAlpha, 0.05), 1.0)
         self.awayThresholdSeconds = awayThresholdSeconds
         self.recoveryScoreThreshold = recoveryScoreThreshold
         self.recoveryHoldSeconds = recoveryHoldSeconds
+        self.headMotionThreshold = headMotionThreshold
+        self.wristMotionThreshold = wristMotionThreshold
+        self.motionCooldownSeconds = motionCooldownSeconds
+        self.faceOcclusionResetSeconds = faceOcclusionResetSeconds
     }
 
     public mutating func reset() {
@@ -89,6 +109,17 @@ public struct PostureEvaluator: Sendable {
         activeIssues = []
         lastStatus = .good
         lastBreakdown = .zero
+        resetMotionAndOcclusionState()
+    }
+
+    private mutating func resetMotionAndOcclusionState() {
+        prevTimestamp = nil
+        prevFaceCenter = nil
+        prevFaceScale = nil
+        prevLeftWrist = nil
+        prevRightWrist = nil
+        lastMotionTime = nil
+        faceOccludedSince = nil
     }
 
     public mutating func evaluate(
@@ -121,6 +152,7 @@ public struct PostureEvaluator: Sendable {
                 isAway = true
                 lastStatus = .away
                 lastBreakdown = .zero
+                resetMotionAndOcclusionState()
                 return EvaluationResult(status: .away, breakdown: .zero, didTriggerNewAlert: false)
             }
             return EvaluationResult(status: lastStatus, breakdown: lastBreakdown, didTriggerNewAlert: false)
@@ -134,6 +166,44 @@ public struct PostureEvaluator: Sendable {
             recoverySince = nil
             isInAlert = false
             activeIssues = []
+            resetMotionAndOcclusionState()
+        }
+
+        // 肩は見えているがティッシュ・手・カップ等で顔が隠れている間はカウントを進めない
+        if settings.ignoreWhileMoving && observation.faceBox == nil {
+            if faceOccludedSince == nil {
+                faceOccludedSince = observation.timestamp
+            }
+            prevTimestamp = observation.timestamp
+            prevLeftWrist = observation.leftWrist
+            prevRightWrist = observation.rightWrist
+
+            if let occluded = faceOccludedSince,
+               observation.timestamp.timeIntervalSince(occluded) >= faceOcclusionResetSeconds {
+                badSince = nil
+                recoverySince = nil
+                isInAlert = false
+                activeIssues = []
+                lastStatus = .good
+                lastBreakdown = .zero
+                return EvaluationResult(status: .good, breakdown: .zero, didTriggerNewAlert: false)
+            }
+            return EvaluationResult(status: lastStatus, breakdown: lastBreakdown, didTriggerNewAlert: false)
+        }
+
+        let justRecoveredFromOcclusion = (faceOccludedSince != nil)
+        faceOccludedSince = nil
+        if justRecoveredFromOcclusion {
+            lastMotionTime = observation.timestamp
+        }
+
+        updateMotionState(with: observation, baseline: baseline)
+
+        let isMoving: Bool
+        if settings.ignoreWhileMoving, let lastMotionTime {
+            isMoving = observation.timestamp.timeIntervalSince(lastMotionTime) < motionCooldownSeconds
+        } else {
+            isMoving = false
         }
 
         smoothed.update(with: observation, alpha: emaAlpha)
@@ -230,6 +300,16 @@ public struct PostureEvaluator: Sendable {
 
         let grace = settings.clampedGraceSeconds
 
+        // 頭や手が動いている間（鼻かみ・飲食など）は新規アラートカウントを進めない
+        // すでにアラート表示中の場合は回復を妨げない
+        if isMoving && !isInAlert {
+            badSince = nil
+            recoverySince = nil
+            activeIssues = []
+            lastStatus = .good
+            return EvaluationResult(status: .good, breakdown: breakdown, didTriggerNewAlert: false)
+        }
+
         if badSince == nil {
             if !crossingIssues.isEmpty {
                 badSince = observation.timestamp
@@ -283,5 +363,70 @@ public struct PostureEvaluator: Sendable {
             lastStatus = status
             return EvaluationResult(status: status, breakdown: breakdown, didTriggerNewAlert: false)
         }
+    }
+
+    private mutating func updateMotionState(
+        with observation: PostureObservation,
+        baseline: PostureBaseline
+    ) {
+        let currentFaceCenter = observation.faceBox.map { NormalizedPoint(x: $0.midX, y: $0.midY) }
+        let refScale = max(prevFaceScale ?? observation.faceScale ?? baseline.faceScale, 0.05)
+
+        if let prevTime = prevTimestamp {
+            let dt = min(max(observation.timestamp.timeIntervalSince(prevTime), 0.05), 2.0)
+
+            var headSpeed = 0.0
+            if let prevCenter = prevFaceCenter, let curCenter = currentFaceCenter {
+                headSpeed = hypot(curCenter.x - prevCenter.x, curCenter.y - prevCenter.y) / refScale / dt
+            }
+
+            let leftSpeed = wristSpeed(
+                prev: prevLeftWrist,
+                current: observation.leftWrist,
+                faceCenter: currentFaceCenter ?? prevFaceCenter,
+                refScale: refScale,
+                dt: dt
+            )
+            let rightSpeed = wristSpeed(
+                prev: prevRightWrist,
+                current: observation.rightWrist,
+                faceCenter: currentFaceCenter ?? prevFaceCenter,
+                refScale: refScale,
+                dt: dt
+            )
+
+            if headSpeed >= headMotionThreshold || max(leftSpeed, rightSpeed) >= wristMotionThreshold {
+                lastMotionTime = observation.timestamp
+            }
+        }
+
+        prevTimestamp = observation.timestamp
+        if let currentFaceCenter {
+            prevFaceCenter = currentFaceCenter
+        }
+        if let scale = observation.faceScale {
+            prevFaceScale = scale
+        }
+        prevLeftWrist = observation.leftWrist
+        prevRightWrist = observation.rightWrist
+    }
+
+    private func wristSpeed(
+        prev: NormalizedPoint?,
+        current: NormalizedPoint?,
+        faceCenter: NormalizedPoint?,
+        refScale: Double,
+        dt: Double
+    ) -> Double {
+        if let prev, let current {
+            return hypot(current.x - prev.x, current.y - prev.y) / refScale / dt
+        }
+        if let target = current ?? prev, let faceCenter {
+            let distFromFace = hypot(target.x - faceCenter.x, target.y - faceCenter.y) / refScale
+            if distFromFace <= 1.5 {
+                return wristMotionThreshold
+            }
+        }
+        return 0.0
     }
 }

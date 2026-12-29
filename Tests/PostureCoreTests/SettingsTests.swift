@@ -15,6 +15,7 @@ final class SettingsTests: XCTestCase {
             sedentaryMinutes: 60,
             detectEyeBreak: true,
             eyeBreakMinutes: 30,
+            ignoreWhileMoving: false,
             selectedCameraID: "camera-1",
             alertPosition: .center,
             alertSize: .extraLarge,
@@ -51,6 +52,7 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(decoded.sedentaryMinutes, 90)
         XCTAssertTrue(decoded.detectEyeBreak)
         XCTAssertEqual(decoded.eyeBreakMinutes, 20)
+        XCTAssertTrue(decoded.ignoreWhileMoving)
         XCTAssertEqual(decoded.selectedCameraID, "builtin")
         // New alert fields fall back to defaults
         XCTAssertEqual(decoded.alertPosition, .topCenter)

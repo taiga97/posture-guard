@@ -366,6 +366,10 @@ public struct MenuBarPopoverView: View {
                 .controlSize(.small)
             }
 
+            Toggle("一時動作を除外（鼻かみ等）", isOn: $model.settings.ignoreWhileMoving)
+                .font(.system(size: 11))
+                .controlSize(.small)
+
             VStack(spacing: 5) {
                 HStack {
                     Text("アラート強調")

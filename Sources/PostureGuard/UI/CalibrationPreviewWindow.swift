@@ -476,6 +476,16 @@ public struct CalibrationPreviewWindow: View {
                                 .font(.system(size: 10))
                                 .foregroundStyle(.secondary)
                         }
+
+                        Divider()
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Toggle("一時動作を除外（鼻かみ・飲食など）", isOn: $model.settings.ignoreWhileMoving)
+                                .font(.system(size: 12))
+                            Text("頭や手が動いている間や顔が隠れている間は通知せず、静止した姿勢崩れだけを検知します。")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     .padding(6)
                 }

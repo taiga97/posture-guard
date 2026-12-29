@@ -330,4 +330,104 @@ final class PostureEvaluatorTests: XCTestCase {
         XCTAssertEqual(ignored.status, .good)
         XCTAssertEqual(ignored.breakdown.chinRestScore, 0.0)
     }
+
+    func testMotionFilterIgnoresBlowingNoseThenTriggersWhenStill() {
+        var evaluator = PostureEvaluator(emaAlpha: 1.0)
+        let settings = PostureSettings(
+            sensitivity: .medium,
+            graceSeconds: 2.0,
+            detectChinRest: true,
+            ignoreWhileMoving: true
+        )
+
+        // Simulate 6 seconds of blowing nose: wrist moves back and forth near face every 0.5s
+        let faceBox = NormalizedRect(x: 0.4, y: 0.5, width: 0.2, height: 0.2)
+        for step in 0...12 {
+            let t = Double(step) * 0.5
+            let wristX = (step % 2 == 0) ? 0.48 : 0.55
+            let wristY = (step % 2 == 0) ? 0.52 : 0.58
+            let obs = PostureObservation(
+                timestamp: baseTime.addingTimeInterval(t),
+                faceBox: faceBox,
+                faceScale: 0.20,
+                faceCenterY: 0.60,
+                leftWrist: NormalizedPoint(x: wristX, y: wristY)
+            )
+            let result = evaluator.evaluate(observation: obs, baseline: defaultBaseline, settings: settings, isPaused: false)
+            XCTAssertFalse(result.status.isAlert, "Should not alert while hand is moving at t=\(t)")
+        }
+
+        // Now hold wrist still at chin past cooldown (1.0s) + graceSeconds (2.0s)
+        let stillWrist = NormalizedPoint(x: 0.50, y: 0.52)
+        let stillTimes: [TimeInterval] = [6.5, 7.2, 8.2, 9.6]
+        var lastResult: EvaluationResult?
+        for t in stillTimes {
+            let obs = PostureObservation(
+                timestamp: baseTime.addingTimeInterval(t),
+                faceBox: faceBox,
+                faceScale: 0.20,
+                faceCenterY: 0.60,
+                leftWrist: stillWrist
+            )
+            lastResult = evaluator.evaluate(observation: obs, baseline: defaultBaseline, settings: settings, isPaused: false)
+        }
+        XCTAssertEqual(lastResult?.status.isAlert, true)
+        XCTAssertEqual(lastResult?.status.activeIssues, [.chinRest])
+    }
+
+    func testMotionFilterCanBeDisabled() {
+        var evaluator = PostureEvaluator(emaAlpha: 1.0)
+        let settings = PostureSettings(
+            sensitivity: .medium,
+            graceSeconds: 2.0,
+            detectChinRest: true,
+            ignoreWhileMoving: false
+        )
+
+        let faceBox = NormalizedRect(x: 0.4, y: 0.5, width: 0.2, height: 0.2)
+        var lastResult: EvaluationResult?
+        for step in 0...5 {
+            let t = Double(step) * 0.5
+            let wristX = (step % 2 == 0) ? 0.48 : 0.55
+            let obs = PostureObservation(
+                timestamp: baseTime.addingTimeInterval(t),
+                faceBox: faceBox,
+                faceScale: 0.20,
+                faceCenterY: 0.60,
+                leftWrist: NormalizedPoint(x: wristX, y: 0.52)
+            )
+            lastResult = evaluator.evaluate(observation: obs, baseline: defaultBaseline, settings: settings, isPaused: false)
+        }
+        XCTAssertEqual(lastResult?.status.isAlert, true)
+    }
+
+    func testFaceOcclusionDoesNotAdvanceToAlert() {
+        var evaluator = PostureEvaluator(emaAlpha: 1.0)
+        let settings = PostureSettings(
+            sensitivity: .medium,
+            graceSeconds: 2.0,
+            ignoreWhileMoving: true
+        )
+
+        // Start warning via forward lean
+        let warn = evaluator.evaluate(
+            observation: makeObs(offset: 0, faceScale: 0.25),
+            baseline: defaultBaseline,
+            settings: settings,
+            isPaused: false
+        )
+        XCTAssertEqual(warn.status.activeIssues, [.leaningForward])
+
+        // Tissue hides face while shoulders stay visible (hasPresence == true, faceBox == nil)
+        let occluded1 = makeObs(offset: 0.5, faceScale: nil, faceCenterY: nil, shoulderWidth: 0.35)
+        let occluded2 = makeObs(offset: 2.2, faceScale: nil, faceCenterY: nil, shoulderWidth: 0.35)
+
+        let held = evaluator.evaluate(observation: occluded1, baseline: defaultBaseline, settings: settings, isPaused: false)
+        XCTAssertFalse(held.status.isAlert)
+        XCTAssertFalse(held.didTriggerNewAlert)
+
+        let resetAfterOcclusion = evaluator.evaluate(observation: occluded2, baseline: defaultBaseline, settings: settings, isPaused: false)
+        XCTAssertEqual(resetAfterOcclusion.status, .good)
+        XCTAssertFalse(resetAfterOcclusion.didTriggerNewAlert)
+    }
 }
