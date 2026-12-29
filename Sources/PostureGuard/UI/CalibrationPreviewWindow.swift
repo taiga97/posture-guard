@@ -492,6 +492,14 @@ public struct CalibrationPreviewWindow: View {
                                 .font(.system(size: 10))
                                 .foregroundStyle(.secondary)
                         }
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Toggle("横を見ている間は除外（サブモニター等）", isOn: $model.settings.ignoreWhileLookingSideways)
+                                .font(.system(size: 12))
+                            Text("正面から左右に大きく顔を向けている間は姿勢アラートと集計から除外します。")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     .padding(6)
                 }

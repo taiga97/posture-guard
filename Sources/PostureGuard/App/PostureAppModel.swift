@@ -98,6 +98,8 @@ public final class PostureAppModel: ObservableObject {
             return "pause.circle"
         case .away:
             return "person.slash"
+        case .lookingSideways:
+            return "arrow.left.and.right.circle"
         case .good:
             return "figure.stand"
         case .warning:
@@ -127,6 +129,8 @@ public final class PostureAppModel: ObservableObject {
             return "一時停止中"
         case .away:
             return "離席中"
+        case .lookingSideways:
+            return "横向き中（除外）"
         case .good:
             return "良い姿勢です"
         case .warning(let issues, _):
@@ -141,7 +145,7 @@ public final class PostureAppModel: ObservableObject {
             return .secondary
         }
         switch status {
-        case .uncalibrated, .paused, .away:
+        case .uncalibrated, .paused, .away, .lookingSideways:
             return .secondary
         case .good:
             return .green

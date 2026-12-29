@@ -10,6 +10,8 @@ public struct PostureEvaluator: Sendable {
     public let wristMotionThreshold: Double
     public let motionCooldownSeconds: TimeInterval
     public let faceOcclusionResetSeconds: TimeInterval
+    public let sidewaysEnterYawDeg: Double
+    public let sidewaysExitYawDeg: Double
 
     private struct SmoothedMetrics: Sendable {
         var faceScale: Double?
@@ -87,7 +89,9 @@ public struct PostureEvaluator: Sendable {
         headMotionThreshold: Double = 0.22,
         wristMotionThreshold: Double = 0.28,
         motionCooldownSeconds: TimeInterval = 1.0,
-        faceOcclusionResetSeconds: TimeInterval = 1.5
+        faceOcclusionResetSeconds: TimeInterval = 1.5,
+        sidewaysEnterYawDeg: Double = 28.0,
+        sidewaysExitYawDeg: Double = 22.0
     ) {
         self.emaAlpha = min(max(emaAlpha, 0.05), 1.0)
         self.awayThresholdSeconds = awayThresholdSeconds
@@ -97,6 +101,8 @@ public struct PostureEvaluator: Sendable {
         self.wristMotionThreshold = wristMotionThreshold
         self.motionCooldownSeconds = motionCooldownSeconds
         self.faceOcclusionResetSeconds = faceOcclusionResetSeconds
+        self.sidewaysEnterYawDeg = sidewaysEnterYawDeg
+        self.sidewaysExitYawDeg = sidewaysExitYawDeg
     }
 
     public mutating func reset() {
@@ -215,12 +221,23 @@ public struct PostureEvaluator: Sendable {
         }
 
         let m = settings.sensitivity.multiplier
-        let isTurnedSideways = abs(smoothed.faceYawDeg ?? 0.0) > 35.0
+        let yawDelta = abs((smoothed.faceYawDeg ?? 0.0) - (baseline.faceYawDeg ?? 0.0))
+        let yawThreshold = (lastStatus == .lookingSideways) ? sidewaysExitYawDeg : sidewaysEnterYawDeg
+
+        if settings.ignoreWhileLookingSideways && yawDelta >= yawThreshold {
+            badSince = nil
+            recoverySince = nil
+            isInAlert = false
+            activeIssues = []
+            lastStatus = .lookingSideways
+            lastBreakdown = .zero
+            return EvaluationResult(status: .lookingSideways, breakdown: .zero, didTriggerNewAlert: false)
+        }
 
         // 1. 前屈み（画面接近・うつむき）
         let forwardLeanScore: Double
         if settings.detectForwardLean {
-            let scaleThreshold = 1.0 + 0.18 * m + (isTurnedSideways ? 0.10 : 0.0)
+            let scaleThreshold = 1.0 + 0.18 * m
             let scaleRatio = faceScale / max(baseline.faceScale, 0.01)
             let scaleScore = max(0.0, (scaleRatio - 1.0) / max(scaleThreshold - 1.0, 0.01))
 

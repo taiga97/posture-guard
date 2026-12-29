@@ -104,7 +104,7 @@ public struct DailyStatsStore {
     }
 
     /// 1ティック分の結果を記録する。
-    /// - `.uncalibrated` / `.paused` / `.away` は集計対象外（連続記録も維持）。
+    /// - `.uncalibrated` / `.paused` / `.away` / `.lookingSideways` は集計対象外（連続記録も維持）。
     /// - `.warning` は悪い姿勢秒数に含めるが、連続記録は `.alert` 発生時のみリセットする。
     public mutating func recordTick(
         status: PostureStatus,
@@ -116,7 +116,7 @@ public struct DailyStatsStore {
         let clampedDelta = min(max(deltaSeconds, 0.0), Self.maxTickDeltaSeconds)
 
         switch status {
-        case .uncalibrated, .paused, .away:
+        case .uncalibrated, .paused, .away, .lookingSideways:
             return
         case .good:
             stats.goodSeconds += clampedDelta

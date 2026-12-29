@@ -373,6 +373,10 @@ public struct MenuBarPopoverView: View {
                 .font(.system(size: 11))
                 .controlSize(.small)
 
+            Toggle("横向き中を除外", isOn: $model.settings.ignoreWhileLookingSideways)
+                .font(.system(size: 11))
+                .controlSize(.small)
+
             VStack(spacing: 5) {
                 HStack {
                     Text("アラート強調")

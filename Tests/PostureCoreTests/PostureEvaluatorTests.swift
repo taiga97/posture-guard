@@ -215,19 +215,75 @@ final class PostureEvaluatorTests: XCTestCase {
         XCTAssertEqual(highRes.status.activeIssues, [.leaningForward])
     }
 
-    func testYawGuardRelaxesForwardLean() {
+    func testLookingSidewaysExcludedWhenEnabled() {
         var evaluator = PostureEvaluator(emaAlpha: 1.0)
-        let settings = PostureSettings(sensitivity: .medium, graceSeconds: 3.0)
+        let settings = PostureSettings(
+            sensitivity: .medium,
+            graceSeconds: 2.0,
+            ignoreWhileLookingSideways: true
+        )
 
-        // 22% larger face while looking sideways (yaw = 42 deg). Threshold becomes 1.0 + 0.18 + 0.10 = 1.28.
-        let result = evaluator.evaluate(
-            observation: makeObs(offset: 0, faceScale: 0.244, faceYawDeg: 42.0),
+        // Active alert on straight-ahead forward lean
+        _ = evaluator.evaluate(
+            observation: makeObs(offset: 0, faceScale: 0.25, faceYawDeg: 0.0),
             baseline: defaultBaseline,
             settings: settings,
             isPaused: false
         )
-        XCTAssertEqual(result.status, .good)
-        XCTAssertLessThan(result.breakdown.forwardLeanScore, 1.0)
+        let alert = evaluator.evaluate(
+            observation: makeObs(offset: 2.1, faceScale: 0.25, faceYawDeg: 0.0),
+            baseline: defaultBaseline,
+            settings: settings,
+            isPaused: false
+        )
+        XCTAssertTrue(alert.status.isAlert)
+
+        // Turning sideways (>= 28 deg) excludes and clears alert
+        let sideways = evaluator.evaluate(
+            observation: makeObs(offset: 2.5, faceScale: 0.30, facePitchDeg: 25.0, faceRollDeg: 25.0, faceYawDeg: 35.0),
+            baseline: defaultBaseline,
+            settings: settings,
+            isPaused: false
+        )
+        XCTAssertEqual(sideways.status, .lookingSideways)
+        XCTAssertEqual(sideways.breakdown, .zero)
+        XCTAssertFalse(sideways.didTriggerNewAlert)
+
+        // Returning to front resumes normal evaluation
+        let backFront = evaluator.evaluate(
+            observation: makeObs(offset: 3.0, faceScale: 0.20, faceYawDeg: 0.0),
+            baseline: defaultBaseline,
+            settings: settings,
+            isPaused: false
+        )
+        XCTAssertEqual(backFront.status, .good)
+    }
+
+    func testLookingSidewaysEvaluatedWhenDisabled() {
+        var evaluator = PostureEvaluator(emaAlpha: 1.0)
+        let settings = PostureSettings(
+            sensitivity: .medium,
+            graceSeconds: 2.0,
+            ignoreWhileLookingSideways: false
+        )
+
+        let r0 = evaluator.evaluate(
+            observation: makeObs(offset: 0, faceScale: 0.244, faceYawDeg: 35.0),
+            baseline: defaultBaseline,
+            settings: settings,
+            isPaused: false
+        )
+        XCTAssertEqual(r0.status.activeIssues, [.leaningForward])
+        XCTAssertGreaterThanOrEqual(r0.breakdown.forwardLeanScore, 1.0)
+
+        let r1 = evaluator.evaluate(
+            observation: makeObs(offset: 2.1, faceScale: 0.244, faceYawDeg: 35.0),
+            baseline: defaultBaseline,
+            settings: settings,
+            isPaused: false
+        )
+        XCTAssertTrue(r1.status.isAlert)
+        XCTAssertTrue(r1.didTriggerNewAlert)
     }
 
     func testDisabledDetectionCategoriesAreIgnored() {

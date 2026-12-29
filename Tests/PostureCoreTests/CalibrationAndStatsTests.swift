@@ -39,6 +39,7 @@ final class CalibrationAndStatsTests: XCTestCase {
         var recorder = CalibrationRecorder(minSamples: 4)
         let scales = [0.20, 0.21, 0.20, 0.19, 0.55] // Last sample is outlier
         let pitches = [1.0, 2.0, 1.5, 1.0, 25.0]
+        let yaws = [2.0, 3.0, 2.5, 2.0, 40.0]
         let ratios = [0.80, 0.82, 0.79, 0.81, 0.40]
         let tilts = [1.0, 0.0, -1.0, 0.5, 30.0]
 
@@ -51,6 +52,7 @@ final class CalibrationAndStatsTests: XCTestCase {
                     faceCenterY: 0.60,
                     faceRollDeg: 0.0,
                     facePitchDeg: pitches[i],
+                    faceYawDeg: yaws[i],
                     shoulderTiltDeg: tilts[i],
                     headToShoulderRatio: ratios[i]
                 )
@@ -61,6 +63,7 @@ final class CalibrationAndStatsTests: XCTestCase {
         XCTAssertEqual(baseline.sampleCount, 5)
         XCTAssertEqual(baseline.faceScale, 0.20, accuracy: 0.001)
         XCTAssertEqual(baseline.facePitchDeg, 1.5, accuracy: 0.001)
+        XCTAssertEqual(baseline.faceYawDeg ?? 0, 2.5, accuracy: 0.001)
         XCTAssertEqual(baseline.headToShoulderRatio ?? 0, 0.80, accuracy: 0.001)
         XCTAssertEqual(baseline.shoulderTiltDeg ?? 0, 0.5, accuracy: 0.001)
     }
@@ -91,6 +94,7 @@ final class CalibrationAndStatsTests: XCTestCase {
         store.recordTick(status: .uncalibrated, didTriggerNewAlert: false, deltaSeconds: 1.0, now: baseTime)
         store.recordTick(status: .paused, didTriggerNewAlert: false, deltaSeconds: 1.0, now: baseTime)
         store.recordTick(status: .away, didTriggerNewAlert: false, deltaSeconds: 1.0, now: baseTime)
+        store.recordTick(status: .lookingSideways, didTriggerNewAlert: false, deltaSeconds: 1.0, now: baseTime)
         XCTAssertNil(store.stats.goodRate)
         XCTAssertEqual(store.stats.totalMonitoredSeconds, 0)
 

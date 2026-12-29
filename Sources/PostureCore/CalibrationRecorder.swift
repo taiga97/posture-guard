@@ -46,6 +46,7 @@ public struct CalibrationRecorder: Sendable {
         let centerYs = samples.compactMap(\.faceCenterY)
         let pitches = samples.compactMap(\.facePitchDeg)
         let rolls = samples.compactMap(\.faceRollDeg)
+        let yaws = samples.compactMap(\.faceYawDeg)
         let ratios = samples.compactMap(\.headToShoulderRatio)
         let shoulderTilts = samples.compactMap(\.shoulderTiltDeg)
 
@@ -56,6 +57,7 @@ public struct CalibrationRecorder: Sendable {
             faceCenterY: Self.median(of: centerYs) ?? 0.5,
             facePitchDeg: Self.median(of: pitches) ?? 0.0,
             faceRollDeg: Self.median(of: rolls) ?? 0.0,
+            faceYawDeg: Self.median(of: yaws),
             headToShoulderRatio: ratios.count >= minimumOptionalSamples ? Self.median(of: ratios) : nil,
             shoulderTiltDeg: shoulderTilts.count >= minimumOptionalSamples ? Self.median(of: shoulderTilts) : nil,
             calibratedAt: now,

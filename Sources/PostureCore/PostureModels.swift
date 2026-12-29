@@ -121,6 +121,7 @@ public struct PostureBaseline: Codable, Equatable, Sendable {
     public let faceCenterY: Double
     public let facePitchDeg: Double
     public let faceRollDeg: Double
+    public let faceYawDeg: Double?
     public let headToShoulderRatio: Double?
     public let shoulderTiltDeg: Double?
     public let calibratedAt: Date
@@ -131,6 +132,7 @@ public struct PostureBaseline: Codable, Equatable, Sendable {
         faceCenterY: Double,
         facePitchDeg: Double,
         faceRollDeg: Double,
+        faceYawDeg: Double? = nil,
         headToShoulderRatio: Double? = nil,
         shoulderTiltDeg: Double? = nil,
         calibratedAt: Date,
@@ -140,6 +142,7 @@ public struct PostureBaseline: Codable, Equatable, Sendable {
         self.faceCenterY = faceCenterY
         self.facePitchDeg = facePitchDeg
         self.faceRollDeg = faceRollDeg
+        self.faceYawDeg = faceYawDeg
         self.headToShoulderRatio = headToShoulderRatio
         self.shoulderTiltDeg = shoulderTiltDeg
         self.calibratedAt = calibratedAt
@@ -259,6 +262,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
     public var detectEyeBreak: Bool
     public var eyeBreakMinutes: Int
     public var ignoreWhileMoving: Bool
+    public var ignoreWhileLookingSideways: Bool
     public var selectedCameraID: String?
     public var alertPosition: AlertPosition
     public var alertSize: AlertSizePreset
@@ -301,6 +305,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         detectEyeBreak: Bool = true,
         eyeBreakMinutes: Int = 20,
         ignoreWhileMoving: Bool = true,
+        ignoreWhileLookingSideways: Bool = true,
         selectedCameraID: String? = nil,
         alertPosition: AlertPosition = .topCenter,
         alertSize: AlertSizePreset = .standard,
@@ -320,6 +325,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         self.detectEyeBreak = detectEyeBreak
         self.eyeBreakMinutes = eyeBreakMinutes
         self.ignoreWhileMoving = ignoreWhileMoving
+        self.ignoreWhileLookingSideways = ignoreWhileLookingSideways
         self.selectedCameraID = selectedCameraID
         self.alertPosition = alertPosition
         self.alertSize = alertSize
@@ -341,6 +347,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         case detectEyeBreak
         case eyeBreakMinutes
         case ignoreWhileMoving
+        case ignoreWhileLookingSideways
         case selectedCameraID
         case alertPosition
         case alertSize
@@ -363,6 +370,7 @@ public struct PostureSettings: Codable, Equatable, Sendable {
         self.detectEyeBreak = try container.decodeIfPresent(Bool.self, forKey: .detectEyeBreak) ?? true
         self.eyeBreakMinutes = try container.decodeIfPresent(Int.self, forKey: .eyeBreakMinutes) ?? 20
         self.ignoreWhileMoving = try container.decodeIfPresent(Bool.self, forKey: .ignoreWhileMoving) ?? true
+        self.ignoreWhileLookingSideways = try container.decodeIfPresent(Bool.self, forKey: .ignoreWhileLookingSideways) ?? true
         self.selectedCameraID = try container.decodeIfPresent(String.self, forKey: .selectedCameraID)
         self.alertPosition = try container.decodeIfPresent(AlertPosition.self, forKey: .alertPosition) ?? .topCenter
         self.alertSize = try container.decodeIfPresent(AlertSizePreset.self, forKey: .alertSize) ?? .standard
@@ -542,6 +550,7 @@ public enum PostureStatus: Equatable, Sendable {
     case uncalibrated
     case paused
     case away
+    case lookingSideways
     case good
     case warning(issues: [PostureIssueKind], elapsed: TimeInterval)
     case alert(issues: [PostureIssueKind], elapsed: TimeInterval)
